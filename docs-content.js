@@ -128,21 +128,9 @@ function attachListeners() {
     window.addEventListener('keydown', handleKeydown, true);
     window.__debateCutBound = true;
   }
-  const iframe = document.querySelector('.docs-texteventtarget-iframe');
-  if (iframe?.contentDocument && !iframe.contentDocument.__debateCutBound) {
-    iframe.contentDocument.addEventListener('keydown', handleKeydown, true);
-    iframe.contentWindow?.addEventListener('keydown', handleKeydown, true);
-    iframe.contentDocument.__debateCutBound = true;
-  }
 }
 
+// The manifest injects this script into every Docs frame, including the
+// editor's about:blank frame. Bind in this frame itself so the listener runs
+// before Docs registers its own handlers and avoid duplicate parent/child binds.
 attachListeners();
-// Docs replaces the editor iframe during document loads and editor transitions.
-// Poll briefly as well as observing DOM changes, since the iframe document can
-// become available after the iframe node itself has already been inserted.
-if (document.body) new MutationObserver(attachListeners).observe(document.body, { childList: true, subtree: true });
-const attachTimer = setInterval(() => {
-  attachListeners();
-  if (document.querySelector('.docs-texteventtarget-iframe')?.contentDocument?.__debateCutBound) clearInterval(attachTimer);
-}, 250);
-setTimeout(() => clearInterval(attachTimer), 15000);
