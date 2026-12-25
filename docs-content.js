@@ -66,8 +66,9 @@ function clickDocsControl(el) {
 async function setHighlight(color) {
   // In Google Docs the text highlight dropdown is named bgColorButton. Its
   // custom-color dialog applies a true text highlight (not paragraph shading).
+  // Docs builds these controls synchronously. Keep the whole menu interaction
+  // in one task so the browser cannot paint the palette or color dialog.
   if (!clickDocsControl(document.querySelector('#bgColorButton'))) return;
-  await new Promise((resolve) => requestAnimationFrame(resolve));
 
   const hex = colorToHex(color);
   const swatches = [...document.querySelectorAll('td[aria-label^="Custom Color "]')];
@@ -84,7 +85,6 @@ async function setHighlight(color) {
 
   const addColor = document.querySelector('td[aria-label="Add a custom color"]');
   if (!clickDocsControl(addColor)) return;
-  await new Promise((resolve) => setTimeout(resolve, 30));
   const input = document.querySelector('.docs-material-hsv-color-picker-input');
   if (!input) return;
   input.focus();
