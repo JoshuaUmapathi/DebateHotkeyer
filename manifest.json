@@ -6,6 +6,7 @@
   "permissions": ["sidePanel", "storage", "activeTab", "scripting", "clipboardRead", "clipboardWrite"],
   "host_permissions": [
     "https://docs.google.com/document/*",
+    "https://en.wikipedia.org/*",
     "https://generativelanguage.googleapis.com/*",
     "https://api.crossref.org/*",
     "http://*/*",

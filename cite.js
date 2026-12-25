@@ -55,7 +55,6 @@ function formatCite(c) {
 
 function renderExample() {
   const c = card || SAMPLE;
-  $('exampleSource').textContent = card ? 'from active tab' : 'sample';
   $('citeExample').innerHTML =
     (c.tag ? `<span class="tag">${esc(c.tag)}</span>` : '') + formatCite(c).html +
     (c.body ? `<span class="body">${esc(c.body).slice(0, 400)}</span>` : '');
@@ -73,12 +72,17 @@ function syncFields() {
   const missing = missingFields();
   $('aiFixBtn').disabled = !card || !missing.length;
   $('aiFixBtn').title = missing.length ? `Missing: ${missing.join(', ')}` : 'Nothing missing';
-  $('aiQualsBtn').disabled = !card || !(card.last || card.first);
+  $('aiQualsBtn').disabled = !card || !(card.last || card.first || card.author);
   renderExample();
 }
 
 document.querySelectorAll('#citeFields input').forEach((input) =>
-  input.addEventListener('input', () => { card[input.dataset.f] = input.value; card.author = ''; syncFields(); })
+  input.addEventListener('input', () => {
+    card[input.dataset.f] = input.value;
+    card.author = '';
+    if (['first', 'last', 'quals'].includes(input.dataset.f)) $('qualsSource').hidden = true;
+    syncFields();
+  })
 );
 
 // ---------- API key (AI features only) ----------
@@ -99,6 +103,7 @@ chrome.storage.local.get(['geminiKey'], (d) => {
 chrome.storage.sync.get(citePrefs, (p) => {
   citePrefs = { ...citePrefs, ...p };
   document.querySelector(`input[name="citeFormat"][value="${citePrefs.citeFormat}"]`).checked = true;
+  $('citeFormatSummary').textContent = ({ standard: 'Standard', frontloaded: 'Frontloaded', twoline: 'Two-Line', custom: 'Custom' })[citePrefs.citeFormat] || 'Standard';
   $('customFormat').value = citePrefs.customFormat;
   renderExample();
 });
@@ -114,6 +119,7 @@ $('changeKeyBtn').addEventListener('click', () => showKeySetup($('keySetup').hid
 document.querySelectorAll('input[name="citeFormat"]').forEach((r) =>
   r.addEventListener('change', () => {
     citePrefs.citeFormat = r.value;
+    $('citeFormatSummary').textContent = ({ standard: 'Standard', frontloaded: 'Frontloaded', twoline: 'Two-Line', custom: 'Custom' })[r.value];
     chrome.storage.sync.set({ citeFormat: r.value });
     renderExample();
   })
@@ -222,6 +228,7 @@ $('pullBtn').addEventListener('click', async () => {
       tag: '',
       body: result.selection
     };
+    $('qualsSource').hidden = true;
     if (authors.length > 1) card.author = authors.join(' and ');
     $('citeFields').hidden = false;
     $('copyCardBtn').style.display = 'block';
@@ -235,7 +242,7 @@ $('pullBtn').addEventListener('click', async () => {
   }
 });
 
-// ---------- AI helpers ----------
+// ---------- AI citation repair ----------
 function extractJson(text) {
   const cleaned = text.replace(/```(?:json)?/gi, '');
   const a = cleaned.indexOf('{'), b = cleaned.lastIndexOf('}');
@@ -274,7 +281,7 @@ async function callGemini(prompt, search) {
 async function withBusy(btn, label, fn) {
   const old = btn.textContent;
   btn.disabled = true; btn.textContent = label;
-  try { await fn(); } catch (err) { $('status').textContent = `AI error: ${err.message || err}`; }
+  try { await fn(); } catch (err) { $('status').textContent = `Error: ${err.message || err}`; }
   finally { btn.textContent = old; syncFields(); }
 }
 
@@ -294,16 +301,54 @@ Return ONLY a raw JSON object containing just the missing keys. "date" must be M
 }));
 
 $('aiQualsBtn').addEventListener('click', () => withBusy($('aiQualsBtn'), 'Searching…', async () => {
-  const name = card.author || [card.first, card.last].filter(Boolean).join(' ');
-  const prompt = `Find the professional/academic qualifications of "${name}", author of "${card.title}" (${card.publication}, ${card.date}, ${card.url}).
-Use Google Search. Give the most relevant current position and institution, plus highest relevant degree if notable — in the concise style used in policy debate cites, e.g. "Professor of Political Science at Yale University, PhD from Harvard".
-For multiple authors, give each author's quals separated by "; ".
-Respond with ONLY a raw JSON object: {"quals": "..."}. Use "" if you cannot verify.`;
-  const out = extractJson(await callGemini(prompt, true));
-  if (!out) throw new Error('Could not read AI response.');
-  if (out.quals) { card.quals = out.quals.trim(); $('status').textContent = 'AI quals added. Verify before using.'; }
-  else $('status').textContent = 'AI could not verify quals for this author.';
+  const names = card.author
+    ? card.author.split(/\s+and\s+/i).map((name) => name.replace(/\bet al\.?$/i, '').trim()).filter(Boolean)
+    : [[card.first, card.last].filter(Boolean).join(' ').replace(/\bet al\.?$/i, '').trim()].filter(Boolean);
+  if (!names.length) throw new Error('No author name is available.');
+  const results = await Promise.all(names.map(searchWikipediaAuthor));
+  const found = results.filter((result) => result.quals);
+  if (!found.length) throw new Error('Wikipedia did not return a usable biography for this author.');
+  card.quals = found.map((result) => result.quals).join('; ');
+  const source = $('qualsSource');
+  source.href = found[0].url;
+  source.textContent = `Source: Wikipedia — ${found[0].title}`;
+  source.hidden = false;
+  $('status').textContent = found.length === names.length
+    ? 'Added qualifications from Wikipedia. Check the source before using them.'
+    : `Found ${found.length} of ${names.length} author biographies. Check the source and fill in any missing quals.`;
 }));
+
+async function searchWikipediaAuthor(name) {
+  const searchParams = new URLSearchParams({
+    action: 'query', list: 'search', srsearch: name, srlimit: '5', format: 'json', origin: '*'
+  });
+  const searchResponse = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
+  const searchData = await searchResponse.json();
+  if (!searchResponse.ok || searchData.error) throw new Error(searchData.error?.info || 'Wikipedia search failed.');
+  const hits = searchData.query?.search || [];
+  if (!hits.length) return { quals: '', title: '', url: '' };
+
+  const wanted = name.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean);
+  const ranked = hits.map((hit) => {
+    const title = hit.title.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
+    const score = wanted.reduce((sum, token) => sum + (title.includes(token) ? 1 : 0), 0);
+    return { ...hit, score };
+  }).sort((a, b) => b.score - a.score);
+  const hit = ranked[0];
+  const extractParams = new URLSearchParams({
+    action: 'query', prop: 'extracts|info', exintro: '1', explaintext: '1', inprop: 'url',
+    pageids: String(hit.pageid), format: 'json', origin: '*'
+  });
+  const extractResponse = await fetch(`https://en.wikipedia.org/w/api.php?${extractParams}`);
+  const extractData = await extractResponse.json();
+  if (!extractResponse.ok || extractData.error) throw new Error(extractData.error?.info || 'Could not open the Wikipedia biography.');
+  const page = Object.values(extractData.query?.pages || {})[0];
+  const text = (page?.extract || '').replace(/\s+/g, ' ').trim();
+  const sentences = text.match(/[^.!?]+[.!?]+/g) || (text ? [text] : []);
+  const relevant = sentences.filter((sentence) => /\b(professor|researcher|scientist|economist|historian|director|president|fellow|lecturer|journalist|author|degree|ph\.?d|doctorate|university|college|institute|analyst|attorney|lawyer|minister|member of parliament)\b/i.test(sentence));
+  const quals = (relevant.length ? relevant : sentences).slice(0, 2).join(' ').trim().slice(0, 360);
+  return { quals, title: page?.title || hit.title, url: page?.fullurl || `https://en.wikipedia.org/?curid=${hit.pageid}` };
+}
 
 // ---------- copy ----------
 $('copyCardBtn').addEventListener('click', async () => {

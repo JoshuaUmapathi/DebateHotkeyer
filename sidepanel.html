@@ -120,18 +120,23 @@
     .key-row .ok { color: var(--primary); font-weight: 600; }
     .link { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 11px; font-weight: 600; padding: 0; }
     .link:hover { text-decoration: underline; }
+    .cite-format { margin: 10px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+    .cite-format > summary { list-style: none; padding: 8px 10px; cursor: pointer; font-weight: 600; }
+    .cite-format > summary::-webkit-details-marker { display: none; }
+    .cite-format > summary::after { content: '＋'; float: right; color: var(--foreground); }
+    .cite-format[open] > summary::after { content: '−'; }
+    .cite-format-options { padding: 0 8px 8px; }
     .fmt { display: block; margin-top: 6px; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; text-transform: none; letter-spacing: 0; color: var(--foreground); font-size: 12px; font-weight: 600; transition: border-color .15s; }
     .fmt:hover { border-color: var(--ring); }
     .fmt:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
     .fmt input[type="radio"] { width: auto; margin: 0 6px 0 0; accent-color: var(--primary); vertical-align: -1px; }
-    .fmt small { display: block; margin-top: 3px; color: var(--muted-foreground); font-weight: 400; font-family: var(--font-mono); font-size: 10px; }
     #customFormat { margin-top: 6px; font-family: var(--font-mono); font-size: 11px; }
-    .codes { margin-top: 6px; font-size: 10px; color: var(--muted-foreground); font-family: var(--font-mono); line-height: 1.6; }
     .example-label { display: flex; justify-content: space-between; align-items: baseline; }
     .cite-example { margin-top: 0; font-family: Calibri, Carlito, sans-serif; font-size: 12px; line-height: 1.45; }
     .cite-example .short { font-weight: 700; font-size: 13px; color: var(--card-foreground); font-family: inherit; }
     .cite-example .tag { font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px; }
     .cite-example .body { display: block; margin-top: 6px; font-size: 9px; color: var(--muted-foreground); }
+    .source-link { display: inline-block; margin-top: 4px; font-size: 11px; color: var(--accent); }
   </style>
 </head>
 <body>
@@ -149,30 +154,30 @@
       <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off" />
       <button id="saveKeyBtn" class="primary">Save Key</button>
       <button id="cancelKeyBtn" class="link" style="margin-top:6px;">Cancel</button>
-      <div id="keyStatus" class="muted" style="margin-top:6px;">Get a free key at aistudio.google.com/apikey</div>
+      <div id="keyStatus" style="margin-top:6px;">Used only for AI Fix Missing.</div>
     </div>
 
     <!-- Step 2: Cite creator -->
     <div id="agentMain" hidden>
       <div class="key-row">
-        <span id="keyRowText"><span class="ok">●</span> Gemini key saved (AI features)</span>
+        <span id="keyRowText"><span class="ok">●</span> Gemini key for AI Fix</span>
         <button id="changeKeyBtn" class="link">Change</button>
       </div>
 
-      <label>Cite Format</label>
-      <label class="fmt"><input type="radio" name="citeFormat" value="standard" />Standard
-        <small>First Last, Quals, m-d-yyyy, "Title," Publication, URL</small></label>
-      <label class="fmt"><input type="radio" name="citeFormat" value="frontloaded" />Frontloaded
-        <small>Last yy, First Last, Quals, m-d-yyyy, "Title," Publication, URL</small></label>
-      <label class="fmt"><input type="radio" name="citeFormat" value="twoline" />Two-Line
-        <small>Last yy ⏎ (First Last, Quals, m-d-yyyy, "Title," Publication, URL)</small></label>
-      <label class="fmt"><input type="radio" name="citeFormat" value="custom" />Custom
-        <input id="customFormat" type="text" spellcheck="false" />
-        <div class="codes">%author% %first% %last% %quals% %date% %y% %title% %publication% %url% %accessed% %linebreak%</div>
-      </label>
+      <details id="citeFormatSection" class="cite-format">
+        <summary>Cite Format: <span id="citeFormatSummary">Standard</span></summary>
+        <div class="cite-format-options">
+          <label class="fmt"><input type="radio" name="citeFormat" value="standard" />Standard</label>
+          <label class="fmt"><input type="radio" name="citeFormat" value="frontloaded" />Frontloaded</label>
+          <label class="fmt"><input type="radio" name="citeFormat" value="twoline" />Two-Line</label>
+          <label class="fmt"><input type="radio" name="citeFormat" value="custom" />Custom
+            <input id="customFormat" type="text" spellcheck="false" />
+          </label>
+        </div>
+      </details>
 
       <button id="pullBtn" class="primary">Pull Cite from Active Tab</button>
-      <div id="status" class="muted" style="margin-top:6px;">Highlight the card text on an article, then click above. No AI used.</div>
+      <div id="status" style="margin-top:6px;"></div>
 
       <div id="citeFields" class="cite-fields" hidden>
         <div class="cf-row"><label for="f-first">First</label><input id="f-first" data-f="first" /></div>
@@ -187,10 +192,11 @@
 
       <div class="ai-row">
         <button id="aiFixBtn" class="secondary ai" disabled>✦ AI Fix Missing</button>
-        <button id="aiQualsBtn" class="secondary ai" disabled>✦ AI Author Quals</button>
+        <button id="aiQualsBtn" class="secondary" disabled>Search Author Quals</button>
       </div>
+      <a id="qualsSource" class="source-link" target="_blank" rel="noopener" hidden></a>
 
-      <div class="example-label"><label>Example Citation</label><span id="exampleSource" class="muted">sample</span></div>
+      <div class="example-label"><label>Example Citation</label></div>
       <div id="citeExample" class="card-preview cite-example"></div>
 
       <button id="copyCardBtn" class="secondary" style="display:none;">Copy Rich Card (HTML) for Docs</button>
@@ -199,7 +205,8 @@
 
   <!-- TAB 2: DOCS HOTKEY / CARDMIRROR OPTIONS -->
   <div id="hotkeys" class="panel">
-    <div class="muted">Expand a hotkey to change its settings. Click the key box and press a new shortcut (Esc cancels). For reliable shortcuts in Google Docs, open <code>chrome://extensions/shortcuts</code> and assign a shortcut to a DebateCut slot. Slot 1–10 follow the action order below: Condense, Pocket, Hat, Block, Tag, Cite, Underline, Emphasis, Highlight, Clear &amp; Shrink.</div>
+    <div>Set Docs shortcuts at <code>chrome://extensions/shortcuts</code>.</div>
+    <details style="margin-top:6px;"><summary>Shortcut slot map</summary><div>1 Condense · 2 Pocket · 3 Hat · 4 Block · 5 Tag · 6 Cite · 7 Underline · 8 Emphasis · 9 Highlight · 10 Clear &amp; Shrink</div></details>
     <div id="hotkeyList"></div>
     <button id="saveCfg" class="primary">Save Settings</button>
     <button id="resetCfg" class="secondary">Reset to Defaults</button>
