@@ -26,25 +26,41 @@ function simulateClick(el) {
   );
 }
 
-function setFontSize(size) {
+async function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
 
-  // Do not click the Docs field: that click opens the size suggestions menu.
-  // The input can be updated and committed directly while preserving the
-  // current selection in the editor.
-  input.focus();
-  input.value = String(size);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  // Docs only reliably applies arbitrary sizes through its native menu. Keep
+  // that interaction, but hide the menu for the whole operation so it never
+  // flashes onscreen or remains over the document.
+  const guard = document.createElement('style');
+  guard.textContent = '.goog-menu, [role="menu"] { visibility: hidden !important; opacity: 0 !important; }';
+  document.documentElement.append(guard);
 
-  // Enter commits the value without opening the suggestions bar.
-  input.dispatchEvent(new KeyboardEvent('keydown', {
-    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-  }));
-  input.dispatchEvent(new KeyboardEvent('keyup', {
-    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-  }));
-  input.blur();
+  try {
+    simulateClick(input);
+    input.value = String(size);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    // Let Docs populate the suggestions before selecting the requested size.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const targets = [...document.querySelectorAll('.goog-menuitem')]
+      .filter((item) => item.textContent.trim() === String(size));
+    const target = targets[targets.length - 1];
+    if (target) {
+      simulateClick(target);
+    } else {
+      input.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+      }));
+      input.dispatchEvent(new KeyboardEvent('keyup', {
+        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+      }));
+    }
+    input.blur();
+  } finally {
+    guard.remove();
+  }
 }
 
 function colorToHex(color) {
@@ -125,9 +141,9 @@ function condenseText(raw, pilcrows) {
   return clean.replace(/\s{2,}/g, ' ').trim();
 }
 
-function underlineStyle(opts) {
+async function underlineStyle(opts) {
   // Shared by Underline and Emphasis so both behave identically
-  setFontSize(opts.size);
+  await setFontSize(opts.size);
   if (opts.bold) simulateClick(document.querySelector('#boldButton'));
   simulateClick(document.querySelector('#underlineButton'));
 }
@@ -155,12 +171,12 @@ async function runMacro(id) {
     case 'block': setHeading(3); break;
     case 'tag': setHeading(4); break;
     case 'cite': // Bold + size
-      setFontSize(opts.size);
+      await setFontSize(opts.size);
       simulateClick(document.querySelector('#boldButton'));
       break;
     case 'underline':
     case 'emphasis':
-      underlineStyle(opts);
+      await underlineStyle(opts);
       break;
     case 'highlight':
       setHighlight(opts.color);
@@ -168,7 +184,7 @@ async function runMacro(id) {
       break;
     case 'shrink': // Clear formatting & shrink
       simulateClick(document.querySelector('#clearFormattingButton'));
-      setFontSize(opts.size);
+      await setFontSize(opts.size);
       break;
   }
 }
