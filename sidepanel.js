@@ -91,21 +91,36 @@ function renderHotkeys() {
 
 let stopActiveRecording = null;
 function startRecording(btn, id, onDone) {
-  if (stopActiveRecording) stopActiveRecording();
+  if (stopActiveRecording) { stopActiveRecording(); return; }
   const prev = btn.textContent;
+  btn.blur(); // so Space/Enter don't re-click the button
   btn.classList.add('listening');
   btn.textContent = 'Press keys…';
-  const onKey = (e) => {
+
+  const modLabel = (e) => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Cmd']
+    .filter(Boolean).join('+');
+
+  const onDown = (e) => {
     e.preventDefault();
-    e.stopPropagation();
-    if (e.key === 'Escape') { finish(prev); return; }
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.key === 'Escape' && !modLabel(e)) { finish(prev); return; }
     const combo = comboFromEvent(e);
-    if (!combo) return; // modifier only, keep waiting
+    if (!combo) { btn.textContent = `${modLabel(e)}+…`; return; } // modifier held, show live
     actionCfg[id].key = combo;
     finish(combo);
   };
+  const onUp = (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (btn.classList.contains('listening')) btn.textContent = modLabel(e) ? `${modLabel(e)}+…` : 'Press keys…';
+  };
+  const onOutside = (e) => { if (e.target !== btn) finish(prev); };
+
   const finish = (label) => {
-    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keydown', onDown, true);
+    window.removeEventListener('keyup', onUp, true);
+    window.removeEventListener('mousedown', onOutside, true);
     btn.classList.remove('listening');
     btn.textContent = label;
     stopActiveRecording = null;
@@ -113,7 +128,9 @@ function startRecording(btn, id, onDone) {
     markConflicts();
   };
   stopActiveRecording = () => finish(prev);
-  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keydown', onDown, true);
+  window.addEventListener('keyup', onUp, true);
+  window.addEventListener('mousedown', onOutside, true);
 }
 
 chrome.storage.sync.get({ actions: {} }, (d) => {

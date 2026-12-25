@@ -136,4 +136,4 @@ function attachListeners() {
 }
 
 attachListeners();
-new MutationObserver(attachListeners).observe(document.body, { childList: true, subtree: true });
+if (document.body) new MutationObserver(attachListeners).observe(document.body, { childList: true, subtree: true });

@@ -101,7 +101,21 @@
     input.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); transition: transform .15s; }
     input.switch:checked { background: var(--primary); }
     input.switch:checked::after { transform: translateX(13px); }
+    /* Remove number spinner buttons */
+    input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     /* Cite agent */
+    .cite-fields { margin-top: 10px; padding: 4px; background: var(--sidebar, var(--muted)); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); }
+    .cf-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px; }
+    .cf-row label { flex: 0 0 72px; margin: 0; }
+    .cf-row input { padding: 5px 7px; }
+    .cf-row input.missing { border-color: var(--destructive); background: color-mix(in srgb, var(--destructive) 8%, var(--card)); }
+    .ai-row { display: flex; gap: 6px; }
+    .ai-row button.ai { flex: 1; font-size: 11.5px; }
+    button.ai { background: color-mix(in srgb, var(--primary) 14%, var(--card)); color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent) !important; }
+    button.ai:hover:not(:disabled) { background: var(--primary); color: var(--primary-foreground); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
     .key-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
     .key-row .ok { color: var(--primary); font-weight: 600; }
     .link { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 11px; font-weight: 600; padding: 0; }
@@ -130,17 +144,18 @@
   <!-- TAB 1: CITE & QUALS AGENT -->
   <div id="agent" class="panel active">
     <!-- Step 1: API key -->
-    <div id="keySetup" hidden>
+    <div id="keySetup" hidden style="margin-bottom:12px;">
       <label for="apiKey">Gemini API Key (saved locally)</label>
       <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off" />
       <button id="saveKeyBtn" class="primary">Save Key</button>
+      <button id="cancelKeyBtn" class="link" style="margin-top:6px;">Cancel</button>
       <div id="keyStatus" class="muted" style="margin-top:6px;">Get a free key at aistudio.google.com/apikey</div>
     </div>
 
     <!-- Step 2: Cite creator -->
     <div id="agentMain" hidden>
       <div class="key-row">
-        <span><span class="ok">●</span> Gemini key saved</span>
+        <span id="keyRowText"><span class="ok">●</span> Gemini key saved (AI features)</span>
         <button id="changeKeyBtn" class="link">Change</button>
       </div>
 
@@ -156,11 +171,28 @@
         <div class="codes">%author% %first% %last% %quals% %date% %y% %title% %publication% %url% %accessed% %linebreak%</div>
       </label>
 
+      <button id="pullBtn" class="primary">Pull Cite from Active Tab</button>
+      <div id="status" class="muted" style="margin-top:6px;">Highlight the card text on an article, then click above. No AI used.</div>
+
+      <div id="citeFields" class="cite-fields" hidden>
+        <div class="cf-row"><label for="f-first">First</label><input id="f-first" data-f="first" /></div>
+        <div class="cf-row"><label for="f-last">Last</label><input id="f-last" data-f="last" /></div>
+        <div class="cf-row"><label for="f-quals">Quals</label><input id="f-quals" data-f="quals" placeholder="e.g. Professor of Economics at MIT" /></div>
+        <div class="cf-row"><label for="f-date">Date</label><input id="f-date" data-f="date" placeholder="M-D-YYYY" /></div>
+        <div class="cf-row"><label for="f-title">Title</label><input id="f-title" data-f="title" /></div>
+        <div class="cf-row"><label for="f-publication">Publication</label><input id="f-publication" data-f="publication" /></div>
+        <div class="cf-row"><label for="f-url">URL</label><input id="f-url" data-f="url" /></div>
+        <div class="cf-row"><label for="f-tag">Tag</label><input id="f-tag" data-f="tag" placeholder="(optional)" /></div>
+      </div>
+
+      <div class="ai-row">
+        <button id="aiFixBtn" class="secondary ai" disabled>✦ AI Fix Missing</button>
+        <button id="aiQualsBtn" class="secondary ai" disabled>✦ AI Author Quals</button>
+      </div>
+
       <div class="example-label"><label>Example Citation</label><span id="exampleSource" class="muted">sample</span></div>
       <div id="citeExample" class="card-preview cite-example"></div>
 
-      <button id="cutBtn" class="primary">Cut Cite &amp; Quals from Active Tab</button>
-      <div id="status" class="muted" style="margin-top:6px;">Highlight the card text on an article tab, then click above.</div>
       <button id="copyCardBtn" class="secondary" style="display:none;">Copy Rich Card (HTML) for Docs</button>
     </div>
   </div>
