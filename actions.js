@@ -1,0 +1,69 @@
+// Shared hotkey action definitions (used by sidepanel.js and docs-content.js)
+const HIGHLIGHT_COLORS = [
+  ['light yellow 1', 'Yellow'],
+  ['light cyan 1', 'Cyan'],
+  ['light green 1', 'Green'],
+  ['light magenta 1', 'Magenta']
+];
+
+// Option types: 'number' | 'checkbox' | 'select'
+const ACTIONS = [
+  { id: 'condense', title: 'Condense & Paste', key: 'F3', options: [
+    { id: 'size', label: 'Font size (pt)', type: 'number', default: 8 },
+    { id: 'pilcrows', label: 'Insert ¶ pilcrows', type: 'checkbox', default: false }
+  ] },
+  { id: 'pocket', title: 'Pocket (Heading 1)', key: 'F4', options: [] },
+  { id: 'hat', title: 'Hat (Heading 2)', key: 'F5', options: [] },
+  { id: 'block', title: 'Block (Heading 3)', key: 'F6', options: [] },
+  { id: 'tag', title: 'Tag (Heading 4)', key: 'F7', options: [] },
+  { id: 'cite', title: 'Cite', key: 'F8', options: [
+    { id: 'size', label: 'Font size (pt)', type: 'number', default: 11 }
+  ] },
+  { id: 'underline', title: 'Underline', key: 'F9', options: [
+    { id: 'size', label: 'Font size (pt)', type: 'number', default: 11 },
+    { id: 'bold', label: 'Also bold', type: 'checkbox', default: false }
+  ] },
+  { id: 'emphasis', title: 'Emphasis', key: 'F10', options: [
+    { id: 'size', label: 'Font size (pt)', type: 'number', default: 11 },
+    { id: 'bold', label: 'Also bold', type: 'checkbox', default: true }
+  ] },
+  { id: 'highlight', title: 'Highlight', key: 'F11', options: [
+    { id: 'color', label: 'Color', type: 'select', choices: HIGHLIGHT_COLORS, default: 'light yellow 1' },
+    { id: 'bold', label: 'Also bold', type: 'checkbox', default: false }
+  ] },
+  { id: 'shrink', title: 'Clear & Shrink', key: 'F12', options: [
+    { id: 'size', label: 'Font size (pt)', type: 'number', default: 8 }
+  ] }
+];
+
+function defaultActionConfig() {
+  const cfg = {};
+  for (const a of ACTIONS) {
+    cfg[a.id] = { key: a.key };
+    for (const o of a.options) cfg[a.id][o.id] = o.default;
+  }
+  return cfg;
+}
+
+function mergeActionConfig(saved) {
+  const cfg = defaultActionConfig();
+  for (const id in saved || {}) if (cfg[id]) cfg[id] = { ...cfg[id], ...saved[id] };
+  return cfg;
+}
+
+// Normalise a KeyboardEvent into a combo string like "Ctrl+Shift+F3"
+function comboFromEvent(e) {
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return null;
+  const parts = [];
+  if (e.ctrlKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+  if (e.metaKey) parts.push('Cmd');
+  let key = e.key;
+  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);          // Option/Shift can alter e.key
+  else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
+  else if (key === ' ') key = 'Space';
+  else if (key.length === 1) key = key.toUpperCase();
+  parts.push(key);
+  return parts.join('+');
+}

@@ -1,14 +1,22 @@
-let config = {
-  highlightColor: 'light yellow 1',
-  shrinkSize: '8',
-  normalSize: '11',
-  boldOnHighlight: false,
-  usePilcrows: false
-};
+// ACTIONS, mergeActionConfig, comboFromEvent come from actions.js
+let config = mergeActionConfig({});
+let keyMap = new Map(); // combo -> action id
 
-chrome.storage.sync.get(config, (saved) => { config = { ...config, ...saved }; });
+function rebuildKeyMap() {
+  keyMap = new Map();
+  for (const a of ACTIONS) if (config[a.id].key) keyMap.set(config[a.id].key, a.id);
+}
+rebuildKeyMap();
+
+chrome.storage.sync.get({ actions: {} }, (saved) => {
+  config = mergeActionConfig(saved.actions);
+  rebuildKeyMap();
+});
 chrome.storage.onChanged.addListener((changes) => {
-  for (const [k, { newValue }] of Object.entries(changes)) config[k] = newValue;
+  if (changes.actions) {
+    config = mergeActionConfig(changes.actions.newValue);
+    rebuildKeyMap();
+  }
 });
 
 function simulateClick(el) {
@@ -58,13 +66,21 @@ function condenseText(raw, pilcrows) {
   return clean.replace(/\s{2,}/g, ' ').trim();
 }
 
-async function runMacro(key, shiftKey) {
-  switch (key) {
-    case 'F3': {
-      // Condense clipboard text (CardMirror F3) and copy back as clean 8pt HTML
+function underlineStyle(opts) {
+  // Shared by Underline and Emphasis so both behave identically
+  setFontSize(opts.size);
+  if (opts.bold) simulateClick(document.querySelector('#boldButton'));
+  simulateClick(document.querySelector('#underlineButton'));
+}
+
+async function runMacro(id) {
+  const opts = config[id];
+  switch (id) {
+    case 'condense': {
+      // Condense clipboard text (CardMirror F3) and copy back as clean HTML
       const raw = await navigator.clipboard.readText();
-      const condensed = condenseText(raw, config.usePilcrows || shiftKey);
-      const html = `<span style="font-size:${config.shrinkSize}pt;font-family:Calibri,sans-serif;">${condensed}</span>`;
+      const condensed = condenseText(raw, opts.pilcrows);
+      const html = `<span style="font-size:${opts.size}pt;font-family:Calibri,sans-serif;">${condensed}</span>`;
       await navigator.clipboard.write([
         new ClipboardItem({
           'text/html': new Blob([html], { type: 'text/html' }),
@@ -75,41 +91,36 @@ async function runMacro(key, shiftKey) {
       document.execCommand('paste');
       break;
     }
-    case 'F4': setHeading(1); break; // Pocket
-    case 'F5': setHeading(2); break; // Hat
-    case 'F6': setHeading(3); break; // Block
-    case 'F7': setHeading(4); break; // Tag
-    case 'F8': // Cite: Bold + Normal size + Clear highlight
-      setFontSize(config.normalSize);
+    case 'pocket': setHeading(1); break;
+    case 'hat': setHeading(2); break;
+    case 'block': setHeading(3); break;
+    case 'tag': setHeading(4); break;
+    case 'cite': // Bold + size
+      setFontSize(opts.size);
       simulateClick(document.querySelector('#boldButton'));
       break;
-    case 'F9': // Underline (CardMirror F9)
-      setFontSize(config.normalSize);
-      simulateClick(document.querySelector('#underlineButton'));
+    case 'underline':
+    case 'emphasis':
+      underlineStyle(opts);
       break;
-    case 'F10': // Emphasis: Bold + Underline + Normal size (CardMirror F10)
-      setFontSize(config.normalSize);
-      simulateClick(document.querySelector('#boldButton'));
-      simulateClick(document.querySelector('#underlineButton'));
+    case 'highlight':
+      setHighlight(opts.color);
+      if (opts.bold) simulateClick(document.querySelector('#boldButton'));
       break;
-    case 'F11': // Highlight (CardMirror F11)
-      setHighlight(config.highlightColor);
-      if (config.boldOnHighlight) simulateClick(document.querySelector('#boldButton'));
-      break;
-    case 'F12': // Clear & Shrink to 8pt (CardMirror F12)
+    case 'shrink': // Clear formatting & shrink
       simulateClick(document.querySelector('#clearFormattingButton'));
-      setTimeout(() => setFontSize(config.shrinkSize), 40);
+      setTimeout(() => setFontSize(opts.size), 40);
       break;
   }
 }
 
-const ACTIVE_KEYS = new Set(['F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12']);
-
 function handleKeydown(e) {
-  if (!ACTIVE_KEYS.has(e.key)) return;
+  const combo = comboFromEvent(e);
+  const id = combo && keyMap.get(combo);
+  if (!id) return;
   e.preventDefault();
-  e.stopPropagation();
-  runMacro(e.key, e.shiftKey);
+  e.stopImmediatePropagation(); // override native Docs shortcuts like Ctrl+C
+  runMacro(id);
 }
 
 function attachListeners() {

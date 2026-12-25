@@ -8,26 +8,131 @@ document.querySelectorAll('.tab').forEach((btn) => {
 });
 
 // Load saved settings & API key
-chrome.storage.local.get(['geminiKey'], (d) => {
-  if (d.geminiKey) document.getElementById('apiKey').value = d.geminiKey;
-});
-chrome.storage.sync.get(
-  { highlightColor: 'light yellow 1', shrinkSize: '8', boldOnHighlight: false, usePilcrows: false },
-  (cfg) => {
-    document.getElementById('highlightColor').value = cfg.highlightColor;
-    document.getElementById('shrinkSize').value = cfg.shrinkSize;
-    document.getElementById('boldOnHighlight').checked = cfg.boldOnHighlight;
-    document.getElementById('usePilcrows').checked = cfg.usePilcrows;
-  }
-);
+// Hotkey configuration (ACTIONS etc. from actions.js)
+let actionCfg = defaultActionConfig();
+const hotkeyList = document.getElementById('hotkeyList');
 
-document.getElementById('saveCfg').addEventListener('click', () => {
-  chrome.storage.sync.set({
-    highlightColor: document.getElementById('highlightColor').value,
-    shrinkSize: document.getElementById('shrinkSize').value,
-    boldOnHighlight: document.getElementById('boldOnHighlight').checked,
-    usePilcrows: document.getElementById('usePilcrows').checked
+function el(tag, props = {}, children = []) {
+  const n = Object.assign(document.createElement(tag), props);
+  children.forEach((c) => n.append(c));
+  return n;
+}
+
+function markConflicts() {
+  const counts = {};
+  for (const id in actionCfg) if (actionCfg[id].key) counts[actionCfg[id].key] = (counts[actionCfg[id].key] || 0) + 1;
+  hotkeyList.querySelectorAll('button.rec, kbd.hk-badge').forEach((b) => {
+    const k = actionCfg[b.dataset.id].key;
+    b.classList.toggle('conflict', !!k && counts[k] > 1);
   });
+}
+
+function summarize(a, cfg) {
+  return a.options.map((o) => {
+    if (o.type === 'number') return `${cfg[o.id]}pt`;
+    if (o.type === 'select') return (o.choices.find(([v]) => v === cfg[o.id]) || [, cfg[o.id]])[1];
+    return cfg[o.id] ? o.label.replace(/^Also /, '').replace(/^Insert /, '') : null;
+  }).filter(Boolean).join(' · ') || 'No adjustments';
+}
+
+const openItems = new Set();
+
+function renderHotkeys() {
+  hotkeyList.innerHTML = '';
+  for (const a of ACTIONS) {
+    const cfg = actionCfg[a.id];
+
+    // Collapsed header: title + summary, key badge, chevron
+    const sub = el('span', { className: 'hk-sub', textContent: summarize(a, cfg) });
+    const badge = el('kbd', { className: 'hk-badge', textContent: cfg.key || 'None' });
+    badge.dataset.id = a.id;
+    const refresh = () => { sub.textContent = summarize(a, cfg); badge.textContent = cfg.key || 'None'; };
+
+    const summary = el('summary', { className: 'hk-head' }, [
+      el('span', { className: 'hk-text' }, [el('span', { className: 'hk-title', textContent: a.title }), sub]),
+      badge,
+      el('span', { className: 'hk-chev', textContent: '›' })
+    ]);
+
+    // Expanded content: one row per setting, then the hotkey
+    const content = el('div', { className: 'hk-content' });
+    for (const o of a.options) {
+      const inputId = `opt-${a.id}-${o.id}`;
+      let control;
+      if (o.type === 'checkbox') {
+        control = el('input', { type: 'checkbox', id: inputId, checked: !!cfg[o.id], className: 'switch' });
+        control.addEventListener('change', () => { cfg[o.id] = control.checked; refresh(); });
+      } else {
+        control = o.type === 'select'
+          ? el('select', { id: inputId }, o.choices.map(([v, t]) => el('option', { value: v, textContent: t })))
+          : el('input', { type: 'number', id: inputId, min: 1, max: 400 });
+        control.value = cfg[o.id];
+        control.addEventListener('input', () => { cfg[o.id] = o.type === 'number' ? Number(control.value) : control.value; refresh(); });
+      }
+      content.append(el('div', { className: 'hk-row' }, [el('label', { htmlFor: inputId, textContent: o.label }), control]));
+    }
+
+    const rec = el('button', { className: 'rec', id: `key-${a.id}`, textContent: cfg.key || 'None', title: 'Click, then press a shortcut' });
+    rec.dataset.id = a.id;
+    rec.addEventListener('click', () => startRecording(rec, a.id, refresh));
+    const clear = el('button', { className: 'clear', textContent: '✕', title: 'Remove shortcut' });
+    clear.addEventListener('click', () => { cfg.key = ''; rec.textContent = 'None'; refresh(); markConflicts(); });
+    content.append(el('div', { className: 'hk-row hk-keyrow' }, [
+      el('label', { textContent: 'Hotkey' }),
+      el('div', { className: 'hk-key' }, [rec, clear])
+    ]));
+
+    const item = el('details', { className: 'hk', open: openItems.has(a.id) }, [summary, content]);
+    item.addEventListener('toggle', () => (item.open ? openItems.add(a.id) : openItems.delete(a.id)));
+    hotkeyList.append(item);
+  }
+  markConflicts();
+}
+
+let stopActiveRecording = null;
+function startRecording(btn, id, onDone) {
+  if (stopActiveRecording) stopActiveRecording();
+  const prev = btn.textContent;
+  btn.classList.add('listening');
+  btn.textContent = 'Press keys…';
+  const onKey = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') { finish(prev); return; }
+    const combo = comboFromEvent(e);
+    if (!combo) return; // modifier only, keep waiting
+    actionCfg[id].key = combo;
+    finish(combo);
+  };
+  const finish = (label) => {
+    window.removeEventListener('keydown', onKey, true);
+    btn.classList.remove('listening');
+    btn.textContent = label;
+    stopActiveRecording = null;
+    if (onDone) onDone();
+    markConflicts();
+  };
+  stopActiveRecording = () => finish(prev);
+  window.addEventListener('keydown', onKey, true);
+}
+
+chrome.storage.sync.get({ actions: {} }, (d) => {
+  actionCfg = mergeActionConfig(d.actions);
+  renderHotkeys();
+});
+
+const cfgStatus = document.getElementById('cfgStatus');
+document.getElementById('saveCfg').addEventListener('click', () => {
+  if (hotkeyList.querySelector('button.rec.conflict')) {
+    cfgStatus.textContent = 'Resolve duplicate shortcuts (red) before saving.';
+    return;
+  }
+  chrome.storage.sync.set({ actions: actionCfg }, () => { cfgStatus.textContent = 'Saved.'; });
+});
+document.getElementById('resetCfg').addEventListener('click', () => {
+  actionCfg = defaultActionConfig();
+  renderHotkeys();
+  cfgStatus.textContent = 'Defaults restored — click Save to apply.';
 });
 
 // Speech Timer (CardMirror-style WPM estimator)
@@ -43,74 +148,3 @@ const updateTimer = () => {
 document.getElementById('speechText').addEventListener('input', updateTimer);
 document.getElementById('wpm').addEventListener('input', updateTimer);
 
-// Cite & Quals Agent
-let lastCard = null;
-
-document.getElementById('cutBtn').addEventListener('click', async () => {
-  const apiKey = document.getElementById('apiKey').value.trim();
-  const status = document.getElementById('status');
-  if (!apiKey) { status.textContent = 'Enter your Gemini API key first.'; return; }
-  chrome.storage.local.set({ geminiKey: apiKey });
-
-  status.textContent = 'Scraping active tab...';
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
-  chrome.tabs.sendMessage(tab.id, { type: 'SCRAPE_PAGE' }, async (meta) => {
-    if (!meta) {
-      status.textContent = 'Refresh the article tab and try again.';
-      return;
-    }
-
-    status.textContent = 'Searching author quals & building cite...';
-    const prompt = `You are a competitive debate evidence assistant.
-Given this article metadata, use Google Search to verify the author's exact academic/professional qualifications (degrees, title, institution).
-Return ONLY valid JSON with keys: "tag", "short_cite" (e.g. "Smith 26"), "full_cite" (format: "[Full Name, concise quals, \\"Title,\\" Publication, MM-DD-YYYY, URL]").
-Metadata: ${JSON.stringify(meta)}`;
-
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            tools: [{ google_search: {} }]
-          })
-        }
-      );
-      const data = await res.json();
-      const rawText = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error('Could not parse JSON from model.');
-
-      const parsed = JSON.parse(jsonMatch[0]);
-      lastCard = { ...parsed, body: meta.selection || '(No text selected on page)' };
-
-      const out = document.getElementById('output');
-      out.style.display = 'block';
-      out.textContent = `${lastCard.tag}\n\n${lastCard.short_cite} ${lastCard.full_cite}\n\n${lastCard.body}`;
-      document.getElementById('copyCardBtn').style.display = 'block';
-      status.textContent = 'Done. Click below to copy formatted HTML.';
-    } catch (err) {
-      status.textContent = `Error: ${err.message}`;
-    }
-  });
-});
-
-document.getElementById('copyCardBtn').addEventListener('click', async () => {
-  if (!lastCard) return;
-  const shrink = document.getElementById('shrinkSize').value || '8';
-  const html = `
-    <h4>${lastCard.tag}</h4>
-    <p><b>${lastCard.short_cite}</b> ${lastCard.full_cite}</p>
-    <p style="font-size:${shrink}pt;">${lastCard.body.replace(/\n+/g, ' ')}</p>
-  `;
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      'text/html': new Blob([html], { type: 'text/html' }),
-      'text/plain': new Blob([`${lastCard.tag}\n${lastCard.short_cite} ${lastCard.full_cite}\n${lastCard.body}`], { type: 'text/plain' })
-    })
-  ]);
-  document.getElementById('status').textContent = 'Copied! Press Ctrl+V in Google Docs.';
-});

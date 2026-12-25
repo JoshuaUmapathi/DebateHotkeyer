@@ -2,23 +2,122 @@
 <html>
 <head>
   <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet" />
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 12px; background: #0f0f10; color: #f4f4f5; font-size: 13px; }
-    .tabs { display: flex; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid #27272a; padding-bottom: 8px; }
-    .tab { flex: 1; padding: 6px; background: #18181b; border: 1px solid #27272a; color: #a1a1aa; cursor: pointer; border-radius: 4px; font-weight: 600; }
-    .tab.active { background: #f4f4f5; color: #09090b; }
+    /* Catppuccin theme (@serafimcloud) — Latte (light) */
+    :root {
+      --card: #ffffff; --ring: #8839ef; --input: #ccd0da; --muted: #dce0e8;
+      --accent: #04a5e5; --border: #bcc0cc; --radius: 0.35rem;
+      --popover: #ccd0da; --primary: #8839ef; --sidebar: #e6e9ef;
+      --font-mono: "Fira Code", monospace; --font-sans: Montserrat, sans-serif;
+      --secondary: #ccd0da; --background: #eff1f5; --foreground: #4c4f69;
+      --destructive: #d20f39; --card-foreground: #4c4f69;
+      --muted-foreground: #6c6f85; --accent-foreground: #ffffff;
+      --primary-foreground: #ffffff; --secondary-foreground: #4c4f69;
+      --shadow: 0px 4px 6px 0px hsl(240 30% 25% / 0.12);
+    }
+    /* Catppuccin — Mocha (dark) */
+    .dark {
+      --card: #1e1e2e; --ring: #cba6f7; --input: #313244; --muted: #292c3c;
+      --accent: #89dceb; --border: #313244; --popover: #45475a; --primary: #cba6f7;
+      --sidebar: #11111b; --secondary: #585b70; --background: #181825;
+      --foreground: #cdd6f4; --destructive: #f38ba8; --card-foreground: #cdd6f4;
+      --muted-foreground: #a6adc8; --accent-foreground: #1e1e2e;
+      --primary-foreground: #1e1e2e; --secondary-foreground: #cdd6f4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not(.light) {
+        --card: #1e1e2e; --ring: #cba6f7; --input: #313244; --muted: #292c3c;
+        --accent: #89dceb; --border: #313244; --popover: #45475a; --primary: #cba6f7;
+        --sidebar: #11111b; --secondary: #585b70; --background: #181825;
+        --foreground: #cdd6f4; --destructive: #f38ba8; --card-foreground: #cdd6f4;
+        --muted-foreground: #a6adc8; --accent-foreground: #1e1e2e;
+        --primary-foreground: #1e1e2e; --secondary-foreground: #cdd6f4;
+      }
+    }
+
+    * { box-sizing: border-box; font-family: var(--font-sans); }
+    body { margin: 0; padding: 12px; background: var(--background); color: var(--foreground); font-size: 13px; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 14px; padding: 4px; background: var(--muted); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); }
+    .tab { flex: 1; padding: 6px; background: transparent; border: none; color: var(--muted-foreground); cursor: pointer; border-radius: var(--radius); font-weight: 600; font-size: 12px; transition: background .15s, color .15s, box-shadow .15s; }
+    .tab:hover { color: var(--foreground); }
+    .tab.active { background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow); }
     .panel { display: none; }
-    .panel.active { display: block; }
-    label { display: block; margin: 10px 0 4px; color: #a1a1aa; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
-    input, select, textarea { width: 100%; padding: 8px; background: #18181b; border: 1px solid #27272a; color: #fff; border-radius: 4px; font-size: 12px; }
-    button.primary { width: 100%; margin-top: 10px; padding: 9px; background: #fff; color: #000; border: none; border-radius: 4px; font-weight: 700; cursor: pointer; }
-    button.secondary { width: 100%; margin-top: 6px; padding: 8px; background: #27272a; color: #fff; border: none; border-radius: 4px; font-weight: 600; cursor: pointer; }
-    .card-preview { margin-top: 12px; padding: 10px; background: #18181b; border: 1px solid #27272a; border-radius: 4px; white-space: pre-wrap; }
+    .panel.active { display: block; animation: fade .18s ease; }
+    @keyframes fade { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+    label { display: block; margin: 12px 0 4px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    input, select, textarea { width: 100%; padding: 8px; background: var(--card); border: 1px solid var(--input); color: var(--foreground); border-radius: var(--radius); font-size: 12px; transition: border-color .15s, box-shadow .15s; }
+    textarea { font-family: var(--font-mono); resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent); }
+    input[type="checkbox"] { accent-color: var(--primary); }
+    button { transition: filter .15s, transform .05s; }
+    button:active { transform: translateY(1px); }
+    button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    button.primary { width: 100%; margin-top: 12px; padding: 9px; background: var(--primary); color: var(--primary-foreground); border: none; border-radius: var(--radius); font-weight: 700; cursor: pointer; box-shadow: var(--shadow); }
+    button.primary:hover { filter: brightness(1.08); }
+    button.secondary { width: 100%; margin-top: 6px; padding: 8px; background: var(--secondary); color: var(--secondary-foreground); border: none; border-radius: var(--radius); font-weight: 600; cursor: pointer; }
+    button.secondary:hover { background: var(--accent); color: var(--accent-foreground); }
+    .card-preview { margin-top: 12px; padding: 10px; background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: var(--radius); white-space: pre-wrap; box-shadow: var(--shadow); }
+    .card-preview b { color: var(--primary); font-family: var(--font-mono); }
     .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
     .row input[type="checkbox"] { width: auto; }
-    .stat { font-size: 22px; font-weight: 700; margin-top: 10px; }
-    .muted { color: #71717a; font-size: 11px; }
+    .stat { font-size: 26px; font-weight: 700; margin-top: 12px; font-family: var(--font-mono); color: var(--primary); }
+    .muted { color: var(--muted-foreground); font-size: 11px; }
+
+    /* Hotkey menu (collapsible items, shadcn Sidebar style) */
+    #hotkeyList { margin-top: 10px; padding: 4px; background: var(--sidebar, var(--muted)); border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); }
+    .hk { border-radius: var(--radius); }
+    .hk + .hk { margin-top: 2px; }
+    .hk-head { list-style: none; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius); cursor: pointer; user-select: none; transition: background .15s; }
+    .hk-head::-webkit-details-marker { display: none; }
+    .hk-head:hover, .hk[open] > .hk-head { background: var(--card); }
+    .hk-head:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+    .hk-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .hk-title { font-weight: 600; font-size: 12.5px; }
+    .hk-sub { font-size: 10.5px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hk-badge { font-family: var(--font-mono); font-size: 10.5px; padding: 2px 6px; border-radius: calc(var(--radius) - 1px); background: var(--card); border: 1px solid var(--border); color: var(--foreground); white-space: nowrap; }
+    .hk[open] .hk-badge { background: var(--muted); }
+    .hk-badge.conflict { border-color: var(--destructive); color: var(--destructive); }
+    .hk-chev { color: var(--muted-foreground); font-size: 16px; line-height: 1; transition: transform .2s; width: 10px; text-align: center; }
+    .hk[open] .hk-chev { transform: rotate(90deg); }
+    .hk-content { margin: 2px 0 6px 14px; padding-left: 10px; border-left: 1px solid var(--border); animation: fade .18s ease; }
+    .hk-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 6px; border-radius: var(--radius); }
+    .hk-row:hover { background: var(--card); }
+    .hk-row label { margin: 0; text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--foreground); cursor: pointer; }
+    .hk-row input[type="number"] { width: 64px; padding: 4px 6px; text-align: right; }
+    .hk-row select { width: 110px; padding: 4px 6px; }
+    .hk-keyrow label { font-weight: 600; color: var(--primary); }
+    .hk-key { display: flex; align-items: center; gap: 4px; }
+    .hk-key button.rec { min-width: 84px; padding: 5px 8px; background: var(--muted); color: var(--foreground); border: 1px solid var(--input); border-radius: var(--radius); font-family: var(--font-mono); font-size: 11px; font-weight: 600; cursor: pointer; }
+    .hk-key button.rec:hover { border-color: var(--ring); }
+    .hk-key button.rec.listening { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    .hk-key button.rec.conflict { border-color: var(--destructive); color: var(--destructive); }
+    .hk-key button.clear { background: none; border: none; color: var(--muted-foreground); font-size: 11px; cursor: pointer; padding: 2px 4px; }
+    .hk-key button.clear:hover { color: var(--destructive); }
+    /* Toggle switch */
+    input.switch { appearance: none; width: 30px !important; height: 17px; padding: 0; border-radius: 999px; background: var(--input); border: none; position: relative; cursor: pointer; transition: background .15s; flex: none; }
+    input.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); transition: transform .15s; }
+    input.switch:checked { background: var(--primary); }
+    input.switch:checked::after { transform: translateX(13px); }
+    /* Cite agent */
+    .key-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--muted); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
+    .key-row .ok { color: var(--primary); font-weight: 600; }
+    .link { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 11px; font-weight: 600; padding: 0; }
+    .link:hover { text-decoration: underline; }
+    .fmt { display: block; margin-top: 6px; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; text-transform: none; letter-spacing: 0; color: var(--foreground); font-size: 12px; font-weight: 600; transition: border-color .15s; }
+    .fmt:hover { border-color: var(--ring); }
+    .fmt:has(input:checked) { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+    .fmt input[type="radio"] { width: auto; margin: 0 6px 0 0; accent-color: var(--primary); vertical-align: -1px; }
+    .fmt small { display: block; margin-top: 3px; color: var(--muted-foreground); font-weight: 400; font-family: var(--font-mono); font-size: 10px; }
+    #customFormat { margin-top: 6px; font-family: var(--font-mono); font-size: 11px; }
+    .codes { margin-top: 6px; font-size: 10px; color: var(--muted-foreground); font-family: var(--font-mono); line-height: 1.6; }
+    .example-label { display: flex; justify-content: space-between; align-items: baseline; }
+    .cite-example { margin-top: 0; font-family: Calibri, Carlito, sans-serif; font-size: 12px; line-height: 1.45; }
+    .cite-example .short { font-weight: 700; font-size: 13px; color: var(--card-foreground); font-family: inherit; }
+    .cite-example .tag { font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px; }
+    .cite-example .body { display: block; margin-top: 6px; font-size: 9px; color: var(--muted-foreground); }
   </style>
 </head>
 <body>
@@ -30,44 +129,49 @@
 
   <!-- TAB 1: CITE & QUALS AGENT -->
   <div id="agent" class="panel active">
-    <label>Gemini API Key (saved locally)</label>
-    <input id="apiKey" type="password" placeholder="AIza..." />
+    <!-- Step 1: API key -->
+    <div id="keySetup" hidden>
+      <label for="apiKey">Gemini API Key (saved locally)</label>
+      <input id="apiKey" type="password" placeholder="AIza..." autocomplete="off" />
+      <button id="saveKeyBtn" class="primary">Save Key</button>
+      <div id="keyStatus" class="muted" style="margin-top:6px;">Get a free key at aistudio.google.com/apikey</div>
+    </div>
 
-    <button id="cutBtn" class="primary">Cut Cite & Quals from Active Tab</button>
-    <div id="status" class="muted" style="margin-top:6px;">Select text on an article tab, then click above.</div>
+    <!-- Step 2: Cite creator -->
+    <div id="agentMain" hidden>
+      <div class="key-row">
+        <span><span class="ok">●</span> Gemini key saved</span>
+        <button id="changeKeyBtn" class="link">Change</button>
+      </div>
 
-    <div id="output" class="card-preview" style="display:none;"></div>
-    <button id="copyCardBtn" class="secondary" style="display:none;">Copy Rich Card (HTML) for Docs</button>
+      <label>Cite Format</label>
+      <label class="fmt"><input type="radio" name="citeFormat" value="standard" />Standard
+        <small>First Last, Quals, m-d-yyyy, "Title," Publication, URL</small></label>
+      <label class="fmt"><input type="radio" name="citeFormat" value="frontloaded" />Frontloaded
+        <small>Last yy, First Last, Quals, m-d-yyyy, "Title," Publication, URL</small></label>
+      <label class="fmt"><input type="radio" name="citeFormat" value="twoline" />Two-Line
+        <small>Last yy ⏎ (First Last, Quals, m-d-yyyy, "Title," Publication, URL)</small></label>
+      <label class="fmt"><input type="radio" name="citeFormat" value="custom" />Custom
+        <input id="customFormat" type="text" spellcheck="false" />
+        <div class="codes">%author% %first% %last% %quals% %date% %y% %title% %publication% %url% %accessed% %linebreak%</div>
+      </label>
+
+      <div class="example-label"><label>Example Citation</label><span id="exampleSource" class="muted">sample</span></div>
+      <div id="citeExample" class="card-preview cite-example"></div>
+
+      <button id="cutBtn" class="primary">Cut Cite &amp; Quals from Active Tab</button>
+      <div id="status" class="muted" style="margin-top:6px;">Highlight the card text on an article tab, then click above.</div>
+      <button id="copyCardBtn" class="secondary" style="display:none;">Copy Rich Card (HTML) for Docs</button>
+    </div>
   </div>
 
   <!-- TAB 2: DOCS HOTKEY / CARDMIRROR OPTIONS -->
   <div id="hotkeys" class="panel">
-    <label>Highlight Color (F11)</label>
-    <select id="highlightColor">
-      <option value="light yellow 1">Yellow (Default)</option>
-      <option value="light cyan 1">Cyan</option>
-      <option value="light green 1">Green</option>
-      <option value="light magenta 1">Magenta</option>
-    </select>
-
-    <label>Shrink Font Size (F12 / F3)</label>
-    <input id="shrinkSize" type="number" value="8" />
-
-    <div class="row">
-      <input id="boldOnHighlight" type="checkbox" />
-      <span>Also Bold on Highlight (F11)</span>
-    </div>
-    <div class="row">
-      <input id="usePilcrows" type="checkbox" />
-      <span>Insert ¶ Pilcrows on Condense (F3)</span>
-    </div>
-
+    <div class="muted">Expand a hotkey to change its settings. Click the key box and press a new shortcut (Esc cancels).</div>
+    <div id="hotkeyList"></div>
     <button id="saveCfg" class="primary">Save Settings</button>
-    <div class="card-preview muted">
-      <b>F3</b> Condense &amp; Paste | <b>F4–F7</b> Pocket/Hat/Block/Tag<br/>
-      <b>F8</b> Cite | <b>F9</b> Underline | <b>F10</b> Emphasis<br/>
-      <b>F11</b> Highlight | <b>F12</b> Clear &amp; Shrink
-    </div>
+    <button id="resetCfg" class="secondary">Reset to Defaults</button>
+    <div id="cfgStatus" class="muted" style="margin-top:6px;"></div>
   </div>
 
   <!-- TAB 3: SPEECH TIMER -->
@@ -80,6 +184,8 @@
     <div id="wordReadout" class="muted">0 words</div>
   </div>
 
+  <script src="actions.js"></script>
   <script src="sidepanel.js"></script>
+  <script src="cite.js"></script>
 </body>
 </html>
