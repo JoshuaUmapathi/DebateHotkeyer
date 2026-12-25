@@ -26,32 +26,83 @@ function simulateClick(el) {
   );
 }
 
+function suppressDocsMenus() {
+  const style = document.createElement('style');
+  style.textContent = [
+    '.goog-menu',
+    '.goog-menuitem',
+    '[role="menu"]',
+    '[role="listbox"]',
+    '[role="option"]',
+    '[role="menuitem"]',
+    '[class*="font-size"]',
+    '[class*="fontSize"]'
+  ].join(',') + ' { visibility: hidden !important; opacity: 0 !important; }';
+  document.documentElement.append(style);
+
+  const originalStyles = new Map();
+  const hide = () => {
+    document.querySelectorAll('.goog-menu, [role="menu"], [role="listbox"], [class*="font-size"], [class*="fontSize"]')
+      .forEach((menu) => {
+        if (!originalStyles.has(menu)) {
+          originalStyles.set(menu, {
+            visibility: menu.style.visibility,
+            opacity: menu.style.opacity
+          });
+        }
+        menu.style.visibility = 'hidden';
+        menu.style.opacity = '0';
+      });
+  };
+  hide();
+  const observer = new MutationObserver(hide);
+  observer.observe(document.documentElement, { childList: true, subtree: true });
+
+  return () => {
+    observer.disconnect();
+    originalStyles.forEach((previous, menu) => {
+      menu.style.visibility = previous.visibility;
+      menu.style.opacity = previous.opacity;
+    });
+    style.remove();
+  };
+}
+
 function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
 
-  // Use Docs' real size menu, but complete the interaction in this same task.
-  // The browser cannot paint the chooser before the matching item is clicked,
-  // so this applies the size without exposing or leaving the menu onscreen.
-  simulateClick(input);
-  input.value = String(size);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const releaseMenuShield = suppressDocsMenus();
+  try {
+    // Use Docs' real size menu, but keep its popup invisible throughout the
+    // interaction so the native selection still changes the document.
+    simulateClick(input);
+    input.value = String(size);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
 
-  const wanted = String(size);
-  const options = [...document.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
-    .filter((item) => item.textContent.replace(/\s+/g, ' ').trim() === wanted);
-  const option = options[options.length - 1];
-  if (option) {
-    simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
-  } else {
+    const wanted = String(size);
+    const options = [...document.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
+      .filter((item) => item.textContent.replace(/\s+/g, ' ').trim() === wanted);
+    const option = options[options.length - 1];
+    if (option) {
+      simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
+    } else {
+      input.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+      }));
+      input.dispatchEvent(new KeyboardEvent('keyup', {
+        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+      }));
+    }
     input.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+      key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true
     }));
-    input.dispatchEvent(new KeyboardEvent('keyup', {
-      key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-    }));
+    input.blur();
+  } finally {
+    // Hold the shield through the current paint cycle, then release it once
+    // Docs has had a chance to remove its menu.
+    requestAnimationFrame(() => requestAnimationFrame(releaseMenuShield));
   }
-  input.blur();
 }
 
 function colorToHex(color) {
