@@ -1,4 +1,4 @@
-  // Tab switching
+// Tab switching
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab, .panel').forEach((el) => el.classList.remove('active'));

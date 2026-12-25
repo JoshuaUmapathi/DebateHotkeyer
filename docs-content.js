@@ -32,12 +32,32 @@ function setFontSize(size) {
   simulateClick(input);
   input.focus();
   input.value = String(size);
-  // Google Docs commits its font-size field on Tab. Enter leaves the value
-  // waiting in the field until the user presses a key themselves. Commit in
-  // the same task as opening the input so its dropdown cannot paint onscreen.
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+
+  // Prefer the same native selection path used by Highlight. Clicking the
+  // matching Docs suggestion applies the value and closes the chooser.
+  const sizeItem = [...document.querySelectorAll('.goog-menuitem')]
+    .find((item) => item.textContent.trim() === String(size));
+  if (sizeItem) {
+    simulateClick(sizeItem);
+    input.blur();
+    return;
+  }
+
+  // Google Docs commits this field on Enter. Tab only moves focus and can
+  // leave the size suggestions bar open after the macro finishes.
   input.dispatchEvent(new KeyboardEvent('keydown', {
-    key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true, cancelable: true
+    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
   }));
+  input.dispatchEvent(new KeyboardEvent('keyup', {
+    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+  }));
+  input.blur();
+
+  // Keep the same clean finish as Highlight if Docs still has the chooser
+  // mounted after the synthetic commit.
+  const activeMenu = document.querySelector('.goog-menu[style*="visibility: visible"], .goog-menu[aria-hidden="false"]');
+  if (activeMenu) activeMenu.style.display = 'none';
 }
 
 function colorToHex(color) {
