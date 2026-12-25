@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 12px; background: #0f0f10; color: #f4f4f5; font-size: 13px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid #27272a; padding-bottom: 8px; }
+    .tab { flex: 1; padding: 6px; background: #18181b; border: 1px solid #27272a; color: #a1a1aa; cursor: pointer; border-radius: 4px; font-weight: 600; }
+    .tab.active { background: #f4f4f5; color: #09090b; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    label { display: block; margin: 10px 0 4px; color: #a1a1aa; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+    input, select, textarea { width: 100%; padding: 8px; background: #18181b; border: 1px solid #27272a; color: #fff; border-radius: 4px; font-size: 12px; }
+    button.primary { width: 100%; margin-top: 10px; padding: 9px; background: #fff; color: #000; border: none; border-radius: 4px; font-weight: 700; cursor: pointer; }
+    button.secondary { width: 100%; margin-top: 6px; padding: 8px; background: #27272a; color: #fff; border: none; border-radius: 4px; font-weight: 600; cursor: pointer; }
+    .card-preview { margin-top: 12px; padding: 10px; background: #18181b; border: 1px solid #27272a; border-radius: 4px; white-space: pre-wrap; }
+    .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .row input[type="checkbox"] { width: auto; }
+    .stat { font-size: 22px; font-weight: 700; margin-top: 10px; }
+    .muted { color: #71717a; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="tabs">
+    <button class="tab active" data-tab="agent">Cite Agent</button>
+    <button class="tab" data-tab="hotkeys">Hotkeys</button>
+    <button class="tab" data-tab="timer">Timer</button>
+  </div>
+
+  <!-- TAB 1: CITE & QUALS AGENT -->
+  <div id="agent" class="panel active">
+    <label>Gemini API Key (saved locally)</label>
+    <input id="apiKey" type="password" placeholder="AIza..." />
+
+    <button id="cutBtn" class="primary">Cut Cite & Quals from Active Tab</button>
+    <div id="status" class="muted" style="margin-top:6px;">Select text on an article tab, then click above.</div>
+
+    <div id="output" class="card-preview" style="display:none;"></div>
+    <button id="copyCardBtn" class="secondary" style="display:none;">Copy Rich Card (HTML) for Docs</button>
+  </div>
+
+  <!-- TAB 2: DOCS HOTKEY / CARDMIRROR OPTIONS -->
+  <div id="hotkeys" class="panel">
+    <label>Highlight Color (F11)</label>
+    <select id="highlightColor">
+      <option value="light yellow 1">Yellow (Default)</option>
+      <option value="light cyan 1">Cyan</option>
+      <option value="light green 1">Green</option>
+      <option value="light magenta 1">Magenta</option>
+    </select>
+
+    <label>Shrink Font Size (F12 / F3)</label>
+    <input id="shrinkSize" type="number" value="8" />
+
+    <div class="row">
+      <input id="boldOnHighlight" type="checkbox" />
+      <span>Also Bold on Highlight (F11)</span>
+    </div>
+    <div class="row">
+      <input id="usePilcrows" type="checkbox" />
+      <span>Insert ¶ Pilcrows on Condense (F3)</span>
+    </div>
+
+    <button id="saveCfg" class="primary">Save Settings</button>
+    <div class="card-preview muted">
+      <b>F3</b> Condense &amp; Paste | <b>F4–F7</b> Pocket/Hat/Block/Tag<br/>
+      <b>F8</b> Cite | <b>F9</b> Underline | <b>F10</b> Emphasis<br/>
+      <b>F11</b> Highlight | <b>F12</b> Clear &amp; Shrink
+    </div>
+  </div>
+
+  <!-- TAB 3: SPEECH TIMER -->
+  <div id="timer" class="panel">
+    <label>Reading Speed (WPM)</label>
+    <input id="wpm" type="number" value="220" />
+    <label>Paste Speech / Card Text</label>
+    <textarea id="speechText" rows="8" placeholder="Paste highlighted text to estimate read time..."></textarea>
+    <div id="timeReadout" class="stat">0:00</div>
+    <div id="wordReadout" class="muted">0 words</div>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
