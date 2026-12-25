@@ -131,6 +131,7 @@ function attachListeners() {
   const iframe = document.querySelector('.docs-texteventtarget-iframe');
   if (iframe?.contentDocument && !iframe.contentDocument.__debateCutBound) {
     iframe.contentDocument.addEventListener('keydown', handleKeydown, true);
+    iframe.contentWindow?.addEventListener('keydown', handleKeydown, true);
     iframe.contentDocument.__debateCutBound = true;
   }
 }

@@ -22,7 +22,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://docs.google.com/document/*"],
+      "matches": ["https://docs.google.com/*"],
       "js": ["actions.js", "docs-content.js"],
       "all_frames": true,
       "match_about_blank": true,
