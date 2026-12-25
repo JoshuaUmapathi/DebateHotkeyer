@@ -89,8 +89,8 @@ document.querySelectorAll('#citeFields input').forEach((input) =>
 function showKeySetup(show) { $('keySetup').hidden = !show; }
 function updateKeyRow(hasKey) {
   $('keyRowText').innerHTML = hasKey
-    ? '<span class="ok">●</span> Gemini key saved (AI features)'
-    : '<span style="color:var(--muted-foreground)">○</span> No Gemini key — AI features off';
+    ? '<span class="ok">●</span> Gemini key saved for AI Fix'
+    : '<span style="color:var(--muted-foreground)">○</span> No Gemini key — AI Fix off';
   $('changeKeyBtn').textContent = hasKey ? 'Change' : 'Add key';
 }
 async function getKey() { return (await chrome.storage.local.get('geminiKey')).geminiKey; }
@@ -280,9 +280,12 @@ async function callGemini(prompt, search) {
 
 async function withBusy(btn, label, fn) {
   const old = btn.textContent;
+  const loading = $('loadingScreen');
+  $('loadingText').textContent = btn.id === 'aiQualsBtn' ? 'Gengar is searching Wikipedia…' : 'Gengar is finding citation details…';
+  loading.hidden = false;
   btn.disabled = true; btn.textContent = label;
   try { await fn(); } catch (err) { $('status').textContent = `Error: ${err.message || err}`; }
-  finally { btn.textContent = old; syncFields(); }
+  finally { btn.textContent = old; loading.hidden = true; syncFields(); }
 }
 
 $('aiFixBtn').addEventListener('click', () => withBusy($('aiFixBtn'), 'Fixing…', async () => {
@@ -308,7 +311,9 @@ $('aiQualsBtn').addEventListener('click', () => withBusy($('aiQualsBtn'), 'Searc
   const results = await Promise.all(names.map(searchWikipediaAuthor));
   const found = results.filter((result) => result.quals);
   if (!found.length) throw new Error('Wikipedia did not return a usable biography for this author.');
-  card.quals = found.map((result) => result.quals).join('; ');
+  card.quals = results.map((result, index) => result.quals
+    ? (names.length > 1 ? `${names[index]}: ${result.quals}` : result.quals)
+    : '').filter(Boolean).join('; ');
   const source = $('qualsSource');
   source.href = found[0].url;
   source.textContent = `Source: Wikipedia — ${found[0].title}`;
@@ -320,7 +325,7 @@ $('aiQualsBtn').addEventListener('click', () => withBusy($('aiQualsBtn'), 'Searc
 
 async function searchWikipediaAuthor(name) {
   const searchParams = new URLSearchParams({
-    action: 'query', list: 'search', srsearch: name, srlimit: '5', format: 'json', origin: '*'
+    action: 'query', list: 'search', srsearch: `"${name}"`, srwhat: 'title', srlimit: '8', format: 'json', origin: '*'
   });
   const searchResponse = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
   const searchData = await searchResponse.json();
@@ -331,23 +336,30 @@ async function searchWikipediaAuthor(name) {
   const wanted = name.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean);
   const ranked = hits.map((hit) => {
     const title = hit.title.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
-    const score = wanted.reduce((sum, token) => sum + (title.includes(token) ? 1 : 0), 0);
-    return { ...hit, score };
-  }).sort((a, b) => b.score - a.score);
-  const hit = ranked[0];
-  const extractParams = new URLSearchParams({
-    action: 'query', prop: 'extracts|info', exintro: '1', explaintext: '1', inprop: 'url',
-    pageids: String(hit.pageid), format: 'json', origin: '*'
-  });
-  const extractResponse = await fetch(`https://en.wikipedia.org/w/api.php?${extractParams}`);
-  const extractData = await extractResponse.json();
-  if (!extractResponse.ok || extractData.error) throw new Error(extractData.error?.info || 'Could not open the Wikipedia biography.');
-  const page = Object.values(extractData.query?.pages || {})[0];
-  const text = (page?.extract || '').replace(/\s+/g, ' ').trim();
-  const sentences = text.match(/[^.!?]+[.!?]+/g) || (text ? [text] : []);
-  const relevant = sentences.filter((sentence) => /\b(professor|researcher|scientist|economist|historian|director|president|fellow|lecturer|journalist|author|degree|ph\.?d|doctorate|university|college|institute|analyst|attorney|lawyer|minister|member of parliament)\b/i.test(sentence));
-  const quals = (relevant.length ? relevant : sentences).slice(0, 2).join(' ').trim().slice(0, 360);
-  return { quals, title: page?.title || hit.title, url: page?.fullurl || `https://en.wikipedia.org/?curid=${hit.pageid}` };
+    const score = wanted.filter((token) => token.length > 1).reduce((sum, token) => sum + (title.includes(token) ? 1 : 0), 0);
+    return { ...hit, score, title };
+  }).filter((hit) => hit.score === wanted.filter((token) => token.length > 1).length).sort((a, b) => b.score - a.score);
+
+  const qualificationPattern = /\b(professor|researcher|scientist|economist|historian|director|president|fellow|lecturer|journalist|academic|scholar|analyst|attorney|lawyer|minister|member of parliament|chief executive|chief officer|doctorate|ph\.?d|\bM\.?A\.?\b|\bB\.?A\.?\b|degree|graduated|studied at|university|college|institute)\b/i;
+  for (const hit of ranked) {
+    const extractParams = new URLSearchParams({
+      action: 'query', prop: 'extracts|info', exintro: '1', explaintext: '1', inprop: 'url',
+      pageids: String(hit.pageid), format: 'json', origin: '*'
+    });
+    const extractResponse = await fetch(`https://en.wikipedia.org/w/api.php?${extractParams}`);
+    const extractData = await extractResponse.json();
+    if (!extractResponse.ok || extractData.error) throw new Error(extractData.error?.info || 'Could not open the Wikipedia biography.');
+    const page = Object.values(extractData.query?.pages || {})[0];
+    const text = (page?.extract || '').replace(/\s+/g, ' ').trim();
+    const sentences = text.match(/[^.!?]+[.!?]+/g) || (text ? [text] : []);
+    const lead = (sentences[0] || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
+    const identityMatches = wanted.filter((token) => token.length > 1).every((token) => lead.includes(token));
+    if (!identityMatches) continue;
+    const relevant = sentences.slice(0, 5).filter((sentence) => qualificationPattern.test(sentence));
+    const quals = relevant.slice(0, 2).join(' ').trim().slice(0, 360);
+    if (quals) return { quals, title: page?.title || hit.title, url: page?.fullurl || `https://en.wikipedia.org/?curid=${hit.pageid}` };
+  }
+  return { quals: '', title: '', url: '' };
 }
 
 // ---------- copy ----------

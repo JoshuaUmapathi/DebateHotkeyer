@@ -137,9 +137,49 @@
     .cite-example .tag { font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px; }
     .cite-example .body { display: block; margin-top: 6px; font-size: 9px; color: var(--muted-foreground); }
     .source-link { display: inline-block; margin-top: 4px; font-size: 11px; color: var(--accent); }
+    .brand { display: flex; align-items: center; gap: 9px; margin: 0 2px 10px; font-size: 15px; font-weight: 700; }
+    .gengar-mark { width: 34px; height: 34px; flex: none; overflow: visible; filter: drop-shadow(0 3px 5px #8839ef55); }
+    .gengar-float { transform-box: fill-box; transform-origin: center; animation: gengar-float 2.4s ease-in-out infinite; }
+    .gengar-eyes { animation: gengar-blink 5.2s infinite; transform-origin: center; }
+    @keyframes gengar-float { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(3deg); } }
+    @keyframes gengar-blink { 0%,44%,48%,100% { transform: scaleY(1); } 46% { transform: scaleY(.12); } }
+    .loading-screen { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: color-mix(in srgb, var(--background) 90%, transparent); backdrop-filter: blur(5px); }
+    .loading-screen[hidden] { display: none; }
+    .loading-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 18px 24px; border: 1px solid var(--ring); border-radius: 14px; background: var(--card); box-shadow: 0 12px 35px #8839ef35; font-weight: 700; }
+    .loading-card .gengar-mark { width: 72px; height: 72px; animation: gengar-float .8s ease-in-out infinite; }
+    .loading-ghost { position: absolute; color: var(--primary); opacity: .5; font-size: 18px; animation: ghost-rise 1.8s ease-in infinite; }
+    .loading-ghost.one { margin: 25px 0 0 -72px; }
+    .loading-ghost.two { margin: 8px 0 0 72px; animation-delay: .65s; }
+    @keyframes ghost-rise { from { transform: translateY(12px) scale(.7); opacity: 0; } 35% { opacity: .55; } to { transform: translateY(-28px) scale(1.1); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .gengar-float, .gengar-eyes, .loading-ghost { animation: none; } }
   </style>
 </head>
 <body>
+  <div class="brand">
+    <svg class="gengar-mark" viewBox="0 0 64 64" role="img" aria-label="Gengar mascot">
+      <g class="gengar-float">
+        <path d="M8 25 2 13l15 5 5-13 10 11L44 5l3 14 15-6-7 16c5 11 2 24-7 28l-7-5-8 9-7-8-9 5-3-10C5 45 2 34 8 25Z" fill="#7651c6" stroke="#30204f" stroke-width="3" stroke-linejoin="round"/>
+        <g class="gengar-eyes"><path d="m15 27 13 4-10 8Z" fill="#ff496f" stroke="#30204f" stroke-width="2"/><path d="m49 27-13 4 10 8Z" fill="#ff496f" stroke="#30204f" stroke-width="2"/></g>
+        <path d="M14 41q18 19 37-1l-5 11-5-5-5 7-5-7-6 6-3-8-5 3Z" fill="#f8efff" stroke="#30204f" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M19 42q13 5 26 0" fill="none" stroke="#30204f" stroke-width="2"/>
+      </g>
+    </svg>
+    <span>DebateCut</span>
+  </div>
+  <div id="loadingScreen" class="loading-screen" hidden aria-live="polite" aria-busy="true">
+    <div class="loading-card">
+      <svg class="gengar-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <g class="gengar-float">
+          <path d="M8 25 2 13l15 5 5-13 10 11L44 5l3 14 15-6-7 16c5 11 2 24-7 28l-7-5-8 9-7-8-9 5-3-10C5 45 2 34 8 25Z" fill="#7651c6" stroke="#30204f" stroke-width="3" stroke-linejoin="round"/>
+          <g class="gengar-eyes"><path d="m15 27 13 4-10 8Z" fill="#ff496f" stroke="#30204f" stroke-width="2"/><path d="m49 27-13 4 10 8Z" fill="#ff496f" stroke="#30204f" stroke-width="2"/></g>
+          <path d="M14 41q18 19 37-1l-5 11-5-5-5 7-5-7-6 6-3-8-5 3Z" fill="#f8efff" stroke="#30204f" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M19 42q13 5 26 0" fill="none" stroke="#30204f" stroke-width="2"/>
+        </g>
+      </svg>
+      <span id="loadingText">Gengar is searching…</span>
+      <span class="loading-ghost one">✦</span><span class="loading-ghost two">✦</span>
+    </div>
+  </div>
   <div class="tabs">
     <button class="tab active" data-tab="agent">Cite Agent</button>
     <button class="tab" data-tab="hotkeys">Hotkeys</button>
