@@ -147,6 +147,15 @@ function scrapePage() {
   document.querySelectorAll('script[type="application/ld+json"]').forEach((s) => { try { walk(JSON.parse(s.textContent)); } catch {} });
   const article = ld.find((o) => /Article|Report|BlogPosting|WebPage|ScholarlyArticle/i.test([].concat(o['@type']).join(' '))) || {};
   const names = (v) => [].concat(v || []).map((a) => (typeof a === 'string' ? a : a?.name)).filter(Boolean);
+  const people = [...ld.filter((o) => [].concat(o['@type'] || []).includes('Person')),
+    ...[].concat(article.author || []).filter((person) => person && typeof person === 'object')].map((person) => ({
+    name: person.name || '',
+    jobTitle: names(person.jobTitle).join(', '),
+    affiliation: names(person.affiliation || person.worksFor || person.alumniOf).join(', '),
+    credentials: names(person.hasCredential || person.educationalCredentialAwarded).join(', '),
+    sameAs: [].concat(person.sameAs || []).filter((url) => typeof url === 'string' && /^https?:/.test(url)),
+    url: typeof person.url === 'string' ? person.url : ''
+  }));
 
   let authors = metaAll('citation_author');
   if (!authors.length) authors = names(article.author);
@@ -170,6 +179,10 @@ function scrapePage() {
     url: canonical && /^https?:/.test(canonical) ? canonical : location.href,
     title: meta('citation_title', 'og:title', 'twitter:title', 'dc.title') || article.headline || document.querySelector('h1')?.innerText || document.title,
     authors,
+    people,
+    authorBioLinks: [...document.querySelectorAll('a[rel~="author"], [class*="byline"] a, [itemprop="author"] a')]
+      .map((link) => ({ name: link.innerText.trim(), url: link.href }))
+      .filter((link) => link.name && /^https?:/.test(link.url)).slice(0, 8),
     date,
     publication: meta('citation_journal_title', 'og:site_name', 'application-name', 'dc.publisher') ||
       (typeof publisher === 'string' ? publisher : publisher?.name) || '',
@@ -305,58 +318,262 @@ $('aiQualsBtn').addEventListener('click', () => withBusy($('aiQualsBtn'), 'Searc
     ? card.author.split(/\s+and\s+/i).map((name) => name.replace(/\bet al\.?$/i, '').trim()).filter(Boolean)
     : [[card.first, card.last].filter(Boolean).join(' ').replace(/\bet al\.?$/i, '').trim()].filter(Boolean);
   if (!names.length) throw new Error('No author name is available.');
-  const results = await Promise.all(names.map(searchWikipediaAuthor));
-  const found = results.filter((result) => result.quals);
-  if (!found.length) throw new Error('Wikipedia did not return a usable biography for this author.');
-  card.quals = results.map((result, index) => result.quals
-    ? (names.length > 1 ? `${names[index]}: ${result.quals}` : result.quals)
+  const results = await verifyAuthors(names);
+  const found = results.filter((result) => result.confidence_score >= 0.85 && result.credentials.length && result.current_role && result.affiliation);
+  if (!found.length) throw new Error('No author profile met the verification threshold. Quals were left unchanged.');
+  card.quals = results.map((result, index) => result.confidence_score >= 0.85
+    ? `${names.length > 1 ? `${result.full_name}: ` : ''}${[result.current_role, result.affiliation, ...result.credentials].filter(Boolean).join(', ')}`
     : '').filter(Boolean).join('; ');
   const source = $('qualsSource');
-  source.href = found[0].url;
-  source.textContent = `Source: Wikipedia — ${found[0].title}`;
+  source.href = found[0].verification_sources[0];
+  source.textContent = `Source: ${new URL(source.href).hostname}`;
   source.hidden = false;
   $('status').textContent = found.length === names.length
-    ? 'Added qualifications from Wikipedia. Check the source before using them.'
-    : `Found ${found.length} of ${names.length} author biographies. Check the source and fill in any missing quals.`;
+    ? `Verified author quals (Tier ${Math.max(...found.map((result) => result.tier_resolved))}). Check the source before using them.`
+    : `Verified ${found.length} of ${names.length} authors. Fill in the rest manually.`;
 }));
 
-async function searchWikipediaAuthor(name) {
-  const searchParams = new URLSearchParams({
-    action: 'query', list: 'search', srsearch: `"${name}"`, srlimit: '8', format: 'json', origin: '*'
+const QUAL_ROLE = /\b(professor|researcher|scientist|economist|historian|director|president|fellow|lecturer|journalist|academic|scholar|analyst|attorney|lawyer|minister|member of parliament|chief executive|chief officer|doctor|physician|engineer|author|editor|correspondent|politician|professor|teacher)\b/i;
+const QUAL_CREDENTIAL = /\b(Ph\.?D\.?|doctorate|M\.?A\.?|M\.?S\.?|M\.?B\.?A\.?|B\.?A\.?|B\.?S\.?|J\.?D\.?|M\.?D\.?|degree|graduated|studied at|earned|received)\b/i;
+const QUAL_AFFILIATION = /\b(university|college|institute|school|laboratory|company|foundation|government|department|hospital|center|centre)\b/i;
+const normalizePerson = (value) => String(value || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const authorCacheKey = (name) => `authorquals:${normalizePerson(name)}:${new URL(card.url).hostname}`;
+function blankAuthorResult(name, tier) {
+  return { full_name: name, credentials: [], current_role: '', affiliation: '', topic_relevance: 'unverified', tier_resolved: tier, confidence_score: 0, verification_sources: [] };
+}
+function finalizeAuthorResult(result) {
+  const hasRequired = !!(result.full_name && result.credentials.length && result.current_role && result.affiliation && ['high', 'medium'].includes(result.topic_relevance) && result.verification_sources.length);
+  result.confidence_score = hasRequired ? 0.9 : Math.min(0.84, (result.credentials.length ? 0.2 : 0) + (result.current_role ? 0.2 : 0) + (result.affiliation ? 0.2 : 0) + (result.topic_relevance !== 'unverified' ? 0.1 : 0) + (result.verification_sources.length ? 0.1 : 0));
+  return result;
+}
+function topicRelevance(text, topic) {
+  const tokens = normalizePerson(topic).split(' ').filter((token) => token.length > 3);
+  if (!tokens.length) return 'unverified';
+  const matched = tokens.filter((token) => normalizePerson(text).includes(token)).length;
+  return matched >= 2 ? 'high' : matched === 1 ? 'medium' : 'low';
+}
+function resultFromProfile(name, profile, source, tier, topic) {
+  return finalizeAuthorResult({
+    full_name: profile.full_name || name,
+    credentials: [...new Set((profile.credentials || []).filter(Boolean))],
+    current_role: profile.current_role || '',
+    affiliation: profile.affiliation || '',
+    topic_relevance: topicRelevance(`${profile.current_role} ${profile.affiliation} ${profile.topic_text || ''}`, topic),
+    tier_resolved: tier,
+    confidence_score: 0,
+    verification_sources: [...new Set([source, ...(profile.sources || [])].filter(Boolean))]
   });
-  const searchResponse = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
-  const searchData = await searchResponse.json();
-  if (!searchResponse.ok || searchData.error) throw new Error(searchData.error?.info || 'Wikipedia search failed.');
-  const hits = searchData.query?.search || [];
-  if (!hits.length) return { quals: '', title: '', url: '' };
+}
+function resultLine(result) {
+  return [result.current_role, result.affiliation, ...result.credentials].filter(Boolean).join(', ');
+}
+async function verifyAuthors(names) {
+  const topic = `${card.title || ''} ${card.publication || ''}`;
+  const results = names.map((name) => blankAuthorResult(name, 6));
+  const cacheKeys = names.map(authorCacheKey);
 
-  const wanted = name.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean);
-  const ranked = hits.map((hit) => {
-    const title = hit.title.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
-    const score = wanted.filter((token) => token.length > 1).reduce((sum, token) => sum + (title.includes(token) ? 1 : 0), 0);
-    return { ...hit, score, title };
-  }).filter((hit) => hit.score === wanted.filter((token) => token.length > 1).length).sort((a, b) => b.score - a.score);
+  // Tier 1: local results younger than 90 days.
+  const cached = await chrome.storage.local.get(cacheKeys);
+  names.forEach((name, index) => {
+    const record = cached[cacheKeys[index]];
+    if (record && Date.now() - record.savedAt < 90 * 86400000 && record.result?.confidence_score >= 0.85) results[index] = { ...record.result, tier_resolved: 1 };
+  });
+  if (results.every((result) => result.confidence_score >= 0.85)) return results;
 
-  const qualificationPattern = /\b(professor|researcher|scientist|economist|historian|director|president|fellow|lecturer|journalist|academic|scholar|analyst|attorney|lawyer|minister|member of parliament|chief executive|chief officer|doctorate|ph\.?d|\bM\.?A\.?\b|\bB\.?A\.?\b|degree|graduated|studied at|university|college|institute)\b/i;
-  for (const hit of ranked) {
-    const extractParams = new URLSearchParams({
-      action: 'query', prop: 'extracts|info', exintro: '1', explaintext: '1', inprop: 'url',
-      pageids: String(hit.pageid), format: 'json', origin: '*'
-    });
-    const extractResponse = await fetch(`https://en.wikipedia.org/w/api.php?${extractParams}`);
-    const extractData = await extractResponse.json();
-    if (!extractResponse.ok || extractData.error) throw new Error(extractData.error?.info || 'Could not open the Wikipedia biography.');
-    const page = Object.values(extractData.query?.pages || {})[0];
-    const text = (page?.extract || '').replace(/\s+/g, ' ').trim();
-    const sentences = text.match(/[^.!?]+[.!?]+/g) || (text ? [text] : []);
-    const lead = (sentences[0] || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
-    const identityMatches = wanted.filter((token) => token.length > 1).every((token) => lead.includes(token));
-    if (!identityMatches) continue;
-    const relevant = sentences.slice(0, 5).filter((sentence) => qualificationPattern.test(sentence));
-    const quals = relevant.slice(0, 2).join(' ').trim().slice(0, 360);
-    if (quals) return { quals, title: page?.title || hit.title, url: page?.fullurl || `https://en.wikipedia.org/?curid=${hit.pageid}` };
+  // Tier 2: Person schema and author profile links from the article itself.
+  names.forEach((name, index) => {
+    if (results[index].confidence_score >= 0.85) return;
+    const profile = (pageMeta?.people || []).find((person) => normalizePerson(person.name) === normalizePerson(name));
+    if (!profile) return;
+    const links = [...(profile.sameAs || []), profile.url, ...(pageMeta?.authorBioLinks || []).filter((link) => normalizePerson(link.name) === normalizePerson(name)).map((link) => link.url)]
+      .filter((url) => url && url !== pageMeta?.url);
+    const result = resultFromProfile(name, {
+      full_name: profile.name,
+      current_role: profile.jobTitle,
+      affiliation: profile.affiliation,
+      credentials: profile.credentials ? [profile.credentials] : [],
+      sources: links,
+      topic_text: `${card.title} ${pageMeta?.intro || ''}`
+    }, pageMeta.url, 2, topic);
+    if (links.length && result.confidence_score >= 0.85) results[index] = result;
+  });
+  if (results.every((result) => result.confidence_score >= 0.85)) return cacheVerified(names, cacheKeys, results);
+
+  // Tier 3: free registries, queried only for unresolved names.
+  for (let index = 0; index < names.length; index++) {
+    if (results[index].confidence_score >= 0.85) continue;
+    const profiles = await Promise.allSettled([
+      searchWikipediaProfile(names[index], topic),
+      searchWikidataProfile(names[index], topic),
+      searchOpenAlexProfile(names[index], topic),
+      searchPubMedProfile(names[index], topic)
+    ]);
+    const candidates = profiles.filter((item) => item.status === 'fulfilled' && item.value).map((item) => item.value);
+    const merged = mergeRegistryCandidates(names[index], candidates, topic);
+    if (merged.confidence_score >= 0.85) results[index] = merged;
   }
-  return { quals: '', title: '', url: '' };
+  if (results.every((result) => result.confidence_score >= 0.85)) return cacheVerified(names, cacheKeys, results);
+
+  // Tier 4: one targeted DuckDuckGo search; use snippets only.
+  const snippets = await Promise.all(names.map((name, index) => results[index].confidence_score >= 0.85 ? null : searchDuckDuckGoSnippet(name, topic).catch(() => null)));
+  snippets.forEach((snippet, index) => {
+    if (snippet && results[index].confidence_score < 0.85) results[index] = snippet;
+  });
+  if (results.every((result) => result.confidence_score >= 0.85)) return cacheVerified(names, cacheKeys, results);
+
+  // Tier 5: fetch no more than two high-authority profile pages per author.
+  for (let index = 0; index < names.length; index++) {
+    if (results[index].confidence_score >= 0.85) continue;
+    const extracted = await extractAuthorPages(names[index], topic, snippets[index]?.candidateUrls || []);
+    if (extracted.confidence_score >= 0.85) results[index] = extracted;
+  }
+  if (results.every((result) => result.confidence_score >= 0.85)) return cacheVerified(names, cacheKeys, results);
+
+  // Tier 6 uses one extra targeted cross-reference only for high-stakes or
+  // commonly ambiguous names. It can confirm public snippets but never invent
+  // a missing degree, role, or affiliation.
+  const highStakes = /\b(medical|medicine|health|doctor|legal|law|finance|financial|investment|tax)\b/i.test(topic);
+  const commonSurname = /\b(smith|lee|brown|jones|williams|johnson|garcia|miller|davis|wilson|martin)\b/i.test(names.join(' '));
+  if (highStakes || commonSurname) {
+    for (let index = 0; index < names.length; index++) {
+      if (results[index].confidence_score >= 0.85) continue;
+      const deep = await searchDuckDuckGoSnippet(names[index], topic, 6).catch(() => null);
+      if (deep?.confidence_score >= 0.85 && deep.verification_sources.length >= 2) results[index] = deep;
+    }
+  }
+
+  // Incomplete/conflicting evidence remains unverified rather than becoming a guess.
+  results.forEach((result) => {
+    if (result.confidence_score < 0.85) {
+      result.tier_resolved = 6;
+      result.topic_relevance = 'unverified';
+    }
+  });
+  return results.every((result) => result.confidence_score >= 0.85) ? cacheVerified(names, cacheKeys, results) : results;
+}
+async function cacheVerified(names, keys, results) {
+  const entries = {};
+  results.forEach((result, index) => { entries[keys[index]] = { savedAt: Date.now(), result }; });
+  await chrome.storage.local.set(entries);
+  return results;
+}
+function mergeRegistryCandidates(name, candidates, topic) {
+  const merged = blankAuthorResult(name, 3);
+  for (const candidate of candidates) {
+    merged.full_name = candidate.full_name || merged.full_name;
+    merged.credentials.push(...candidate.credentials);
+    merged.current_role ||= candidate.current_role;
+    merged.affiliation ||= candidate.affiliation;
+    if (candidate.topic_relevance === 'high' || (candidate.topic_relevance === 'medium' && merged.topic_relevance !== 'high')) merged.topic_relevance = candidate.topic_relevance;
+    merged.verification_sources.push(...candidate.verification_sources);
+  }
+  merged.credentials = [...new Set(merged.credentials)];
+  merged.verification_sources = [...new Set(merged.verification_sources)];
+  if (merged.topic_relevance === 'unverified') merged.topic_relevance = topicRelevance(`${merged.current_role} ${merged.affiliation} ${merged.credentials.join(' ')}`, topic);
+  return finalizeAuthorResult(merged);
+}
+async function searchWikipediaProfile(name, topic) {
+  const params = new URLSearchParams({ action: 'query', list: 'search', srsearch: `"${name}"`, srlimit: '8', format: 'json', origin: '*' });
+  const data = await (await fetch(`https://en.wikipedia.org/w/api.php?${params}`)).json();
+  const tokens = normalizePerson(name).split(' ').filter((token) => token.length > 1);
+  const hits = (data.query?.search || []).filter((hit) => {
+    const title = normalizePerson(hit.title);
+    return tokens.every((token) => title.includes(token));
+  });
+  for (const hit of hits) {
+    const qp = new URLSearchParams({ action: 'query', prop: 'extracts|info', exintro: '1', explaintext: '1', inprop: 'url', pageids: String(hit.pageid), format: 'json', origin: '*' });
+    const response = await (await fetch(`https://en.wikipedia.org/w/api.php?${qp}`)).json();
+    const page = Object.values(response.query?.pages || {})[0];
+    const text = (page?.extract || '').replace(/\s+/g, ' ');
+    const lead = text.split(/(?<=[.!?])\s+/)[0] || '';
+    if (!tokens.every((token) => normalizePerson(lead).includes(token))) continue;
+    const role = lead.match(/\b(?:is|was|serves as|works as)\s+(?:an?\s+|the\s+)?([^,.;]+?)(?=\s+(?:at|of|for|with)\s+|[,.;]|$)/i)?.[1] || '';
+    const affiliation = lead.match(/\b(?:at|of|for)\s+([A-Z][^,.;]{2,70})/i)?.[1]?.trim() || '';
+    const credentials = (text.match(/\b(?:Ph\.?D\.?|doctorate|M\.?A\.?|M\.?S\.?|M\.?B\.?A\.?|B\.?A\.?|B\.?S\.?|J\.?D\.?|M\.?D\.?)\b/gi) || []).slice(0, 3);
+    const result = resultFromProfile(name, { full_name: page.title, current_role: role, affiliation, credentials, topic_text: text }, page.fullurl || `https://en.wikipedia.org/?curid=${hit.pageid}` , 3, topic);
+    if (result.confidence_score >= 0.85) return result;
+  }
+  return null;
+}
+async function searchWikidataProfile(name, topic) {
+  const params = new URLSearchParams({ action: 'wbsearchentities', search: name, language: 'en', format: 'json', origin: '*' });
+  const data = await (await fetch(`https://www.wikidata.org/w/api.php?${params}`)).json();
+  const hit = (data.search || []).find((item) => normalizePerson(item.label) === normalizePerson(name));
+  if (!hit) return null;
+  const entityData = await (await fetch(`https://www.wikidata.org/wiki/Special:EntityData/${hit.id}.json`)).json();
+  const claims = entityData.entities?.[hit.id]?.claims || {};
+  const ids = ['P106', 'P69', 'P108', 'P39', 'P512'].flatMap((prop) => (claims[prop] || []).map((claim) => claim.mainsnak?.datavalue?.value?.id).filter(Boolean));
+  if (!ids.length) return null;
+  const labelsParams = new URLSearchParams({ action: 'wbgetentities', ids: [...new Set(ids)].join('|'), props: 'labels', languages: 'en', format: 'json', origin: '*' });
+  const labels = await (await fetch(`https://www.wikidata.org/w/api.php?${labelsParams}`)).json();
+  const labelFor = (prop) => (claims[prop] || []).map((claim) => labels.entities?.[claim.mainsnak?.datavalue?.value?.id]?.labels?.en?.value).filter(Boolean);
+  const occupations = labelFor('P106');
+  const degrees = labelFor('P512');
+  const affiliations = [...labelFor('P108'), ...labelFor('P69'), ...labelFor('P39')];
+  return resultFromProfile(name, { full_name: hit.label, current_role: labelFor('P39')[0] || occupations[0] || '', affiliation: affiliations[0] || '', credentials: degrees, topic_text: `${occupations.join(' ')} ${affiliations.join(' ')}` }, `https://www.wikidata.org/wiki/${hit.id}`, 3, topic);
+}
+async function searchOpenAlexProfile(name, topic) {
+  const params = new URLSearchParams({ search: name, 'per-page': '5' });
+  const data = await (await fetch(`https://api.openalex.org/authors?${params}`)).json();
+  const wanted = normalizePerson(name);
+  const author = (data.results || []).find((item) => normalizePerson(item.display_name) === wanted);
+  if (!author) return null;
+  const affiliations = (author.last_known_institutions || []).map((item) => item.display_name).filter(Boolean);
+  const topics = (author.topics || []).map((item) => item.display_name).filter(Boolean);
+  return resultFromProfile(name, { full_name: author.display_name, current_role: author.works_count ? 'Researcher' : '', affiliation: affiliations[0] || '', credentials: [], topic_text: topics.join(' ') }, author.id, 3, topic);
+}
+async function searchPubMedProfile(name, topic) {
+  const params = new URLSearchParams({
+    db: 'pubmed', term: `${name}[Author] AND ${topic}[Title/Abstract]`, retmax: '1', retmode: 'json'
+  });
+  const response = await fetch(`https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?${params}`);
+  if (!response.ok) return null;
+  const data = await response.json();
+  if (!Number(data.esearchresult?.count)) return null;
+  return resultFromProfile(name, { topic_text: topic }, `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(name)}`, 3, topic);
+}
+async function searchDuckDuckGoSnippet(name, topic, tier = 4) {
+  const query = tier === 6
+    ? `"${name}" "${topic}" qualifications current position affiliation degree institution`
+    : `"${name}" "${topic}" credentials OR bio OR LinkedIn`;
+  const response = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`);
+  const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const candidates = [...doc.querySelectorAll('.result')].slice(0, 8).map((item) => ({
+    title: item.querySelector('.result__title')?.textContent?.trim() || '',
+    snippet: item.querySelector('.result__snippet')?.textContent?.trim() || '',
+    url: resolveDuckDuckGoUrl(item.querySelector('.result__a')?.getAttribute('href') || '')
+  })).filter((item) => item.snippet && normalizePerson(item.snippet).includes(normalizePerson(name)));
+  const snippet = candidates.map((item) => item.snippet).join(' ');
+  const role = snippet.match(/\b(professor|researcher|scientist|economist|historian|journalist|analyst|attorney|lawyer|director|president|scholar)\b[^.;]{0,100}/i)?.[0] || '';
+  const credentials = (snippet.match(/\b(?:Ph\.?D\.?|doctorate|M\.?A\.?|M\.?S\.?|M\.?B\.?A\.?|B\.?A\.?|B\.?S\.?|J\.?D\.?|M\.?D\.?)\b/gi) || []).slice(0, 3);
+  const affiliation = snippet.match(/\b(?:at|of)\s+([A-Z][\w&.' -]{2,60}(?:University|College|Institute|Foundation|Company))/i)?.[1] || '';
+  const result = resultFromProfile(name, { current_role: role, affiliation, credentials, topic_text: snippet, sources: candidates.map((item) => item.url) }, candidates[0]?.url, tier, topic);
+  return { ...result, candidateUrls: candidates.map((item) => item.url) };
+}
+function resolveDuckDuckGoUrl(href) {
+  if (!href) return '';
+  try {
+    const url = new URL(href, 'https://html.duckduckgo.com');
+    return url.searchParams.get('uddg') || (url.hostname.endsWith('duckduckgo.com') ? '' : url.href);
+  } catch { return ''; }
+}
+async function extractAuthorPages(name, topic, urls) {
+  const official = urls.filter((url) => /^(https?:\/\/)([^/]*\.(edu|gov)|[^/]*(university|college|institute|orcid)\.[^/]+)\//i.test(url)).slice(0, 2);
+  const evidence = [];
+  for (const url of official) {
+    try {
+      const html = await (await fetch(url)).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('script,style,nav,footer,header').forEach((node) => node.remove());
+      const text = (doc.body?.innerText || doc.body?.textContent || '').replace(/\s+/g, ' ').slice(0, 10000);
+      if (!normalizePerson(text).includes(normalizePerson(name))) continue;
+      const role = text.match(/\b(professor|researcher|scientist|economist|historian|journalist|analyst|attorney|lawyer|director|president|scholar)\b[^.;]{0,100}/i)?.[0] || '';
+      const credentials = (text.match(/\b(?:Ph\.?D\.?|doctorate|M\.?A\.?|M\.?S\.?|M\.?B\.?A\.?|B\.?A\.?|B\.?S\.?|J\.?D\.?|M\.?D\.?)\b/gi) || []).slice(0, 3);
+      const affiliation = doc.title || new URL(url).hostname;
+      evidence.push(resultFromProfile(name, { current_role: role, affiliation, credentials, topic_text: text }, url, 5, topic));
+    } catch {}
+  }
+  return evidence.find((item) => item.confidence_score >= 0.85) || blankAuthorResult(name, 5);
 }
 
 // ---------- copy ----------
