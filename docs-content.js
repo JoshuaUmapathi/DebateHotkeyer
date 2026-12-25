@@ -26,22 +26,32 @@ function simulateClick(el) {
   );
 }
 
-async function setFontSize(size) {
+function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
 
-  // Never click or focus this field. Both actions open Docs' size chooser.
-  // Dispatch the field's commit events directly so the editor selection stays
-  // active and no popup can be painted or left behind.
+  // Use Docs' real size menu, but complete the interaction in this same task.
+  // The browser cannot paint the chooser before the matching item is clicked,
+  // so this applies the size without exposing or leaving the menu onscreen.
+  simulateClick(input);
   input.value = String(size);
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new Event('change', { bubbles: true }));
-  input.dispatchEvent(new KeyboardEvent('keydown', {
-    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-  }));
-  input.dispatchEvent(new KeyboardEvent('keyup', {
-    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-  }));
+
+  const wanted = String(size);
+  const options = [...document.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
+    .filter((item) => item.textContent.replace(/\s+/g, ' ').trim() === wanted);
+  const option = options[options.length - 1];
+  if (option) {
+    simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
+  } else {
+    input.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+    }));
+    input.dispatchEvent(new KeyboardEvent('keyup', {
+      key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+    }));
+  }
+  input.blur();
 }
 
 function colorToHex(color) {
@@ -124,7 +134,7 @@ function condenseText(raw, pilcrows) {
 
 async function underlineStyle(opts) {
   // Shared by Underline and Emphasis so both behave identically
-  await setFontSize(opts.size);
+  setFontSize(opts.size);
   if (opts.bold) simulateClick(document.querySelector('#boldButton'));
   simulateClick(document.querySelector('#underlineButton'));
 }
@@ -152,7 +162,7 @@ async function runMacro(id) {
     case 'block': setHeading(3); break;
     case 'tag': setHeading(4); break;
     case 'cite': // Bold + size
-      await setFontSize(opts.size);
+      setFontSize(opts.size);
       simulateClick(document.querySelector('#boldButton'));
       break;
     case 'underline':
@@ -165,7 +175,7 @@ async function runMacro(id) {
       break;
     case 'shrink': // Clear formatting & shrink
       simulateClick(document.querySelector('#clearFormattingButton'));
-      await setFontSize(opts.size);
+      setFontSize(opts.size);
       break;
   }
 }
