@@ -4,7 +4,7 @@ let keyMap = new Map(); // combo -> action id
 
 function rebuildKeyMap() {
   keyMap = new Map();
-  for (const a of ACTIONS) if (config[a.id].key) keyMap.set(config[a.id].key, a.id);
+  for (const a of ACTIONS) if (config[a.id].key) keyMap.set(normalizeCombo(config[a.id].key), a.id);
 }
 rebuildKeyMap();
 
@@ -115,7 +115,7 @@ async function runMacro(id) {
 }
 
 function handleKeydown(e) {
-  const combo = comboFromEvent(e);
+  const combo = normalizeCombo(comboFromEvent(e));
   const id = combo && keyMap.get(combo);
   if (!id) return;
   e.preventDefault();
@@ -136,4 +136,12 @@ function attachListeners() {
 }
 
 attachListeners();
+// Docs replaces the editor iframe during document loads and editor transitions.
+// Poll briefly as well as observing DOM changes, since the iframe document can
+// become available after the iframe node itself has already been inserted.
 if (document.body) new MutationObserver(attachListeners).observe(document.body, { childList: true, subtree: true });
+const attachTimer = setInterval(() => {
+  attachListeners();
+  if (document.querySelector('.docs-texteventtarget-iframe')?.contentDocument?.__debateCutBound) clearInterval(attachTimer);
+}, 250);
+setTimeout(() => clearInterval(attachTimer), 15000);

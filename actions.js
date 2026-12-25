@@ -67,3 +67,15 @@ function comboFromEvent(e) {
   parts.push(key);
   return parts.join('+');
 }
+
+// Canonicalize saved and recorded shortcuts alike. This keeps older or
+// hand-entered values (Control+C, cmd+c, etc.) working in the Docs editor.
+function normalizeCombo(combo) {
+  if (!combo) return '';
+  const aliases = { control: 'Ctrl', ctrl: 'Ctrl', command: 'Cmd', cmd: 'Cmd', meta: 'Cmd', option: 'Alt', alt: 'Alt', shift: 'Shift' };
+  const parts = String(combo).split('+').map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) return '';
+  const key = parts.pop();
+  const modifiers = new Set(parts.map((part) => aliases[part.toLowerCase()] || part));
+  return [...['Ctrl', 'Alt', 'Shift', 'Cmd'].filter((modifier) => modifiers.has(modifier)), key.length === 1 ? key.toUpperCase() : key].join('+');
+}
