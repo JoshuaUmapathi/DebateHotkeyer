@@ -40,12 +40,60 @@ async function setFontSize(size) {
   }));
 }
 
-function setHighlight(colorTitle) {
-  simulateClick(document.querySelector('#highlightColorButton'));
-  requestAnimationFrame(() => {
-    const swatch = document.querySelector(`.goog-palette-cell[title="${colorTitle}"]`);
-    simulateClick(swatch);
-  });
+function colorToHex(color) {
+  const legacy = {
+    'light yellow 1': '#ffff00', 'light cyan 1': '#00ffff',
+    'light green 1': '#00ff00', 'light magenta 1': '#ff00ff'
+  };
+  const value = String(color || '#ffff00').trim();
+  if (legacy[value.toLowerCase()]) return legacy[value.toLowerCase()];
+  const hex = value.match(/^#?([\da-f]{3}|[\da-f]{6})$/i);
+  if (hex) {
+    const digits = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join('') : hex[1];
+    return `#${digits.toUpperCase()}`;
+  }
+  const rgba = value.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgba) return `#${rgba.slice(1, 4).map((n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  return '#FFFF00';
+}
+
+function clickDocsControl(el) {
+  if (!el) return false;
+  simulateClick(el);
+  return true;
+}
+
+async function setHighlight(color) {
+  // In Google Docs the text highlight dropdown is named bgColorButton. Its
+  // custom-color dialog applies a true text highlight (not paragraph shading).
+  if (!clickDocsControl(document.querySelector('#bgColorButton'))) return;
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+
+  const hex = colorToHex(color);
+  const swatches = [...document.querySelectorAll('td[aria-label^="Custom Color "]')];
+  const existing = swatches.find((cell) => colorToHex(cell.getAttribute('aria-label').replace(/^Custom Color\s*/i, '')) === hex);
+  if (existing) { clickDocsControl(existing); return; }
+
+  // Existing built-in Docs palette colors can be chosen directly by title.
+  const legacyTitle = String(color || '').toLowerCase();
+  if (/^light (yellow|cyan|green|magenta) 1$/.test(legacyTitle)) {
+    const swatch = [...document.querySelectorAll('.goog-palette-cell')]
+      .find((cell) => cell.title?.toLowerCase() === legacyTitle);
+    if (swatch) { clickDocsControl(swatch); return; }
+  }
+
+  const addColor = document.querySelector('td[aria-label="Add a custom color"]');
+  if (!clickDocsControl(addColor)) return;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const input = document.querySelector('.docs-material-hsv-color-picker-input');
+  if (!input) return;
+  input.focus();
+  input.value = hex;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+  const ok = [...document.querySelectorAll('button, [role="button"]')]
+    .find((button) => button.textContent.trim() === 'OK');
+  clickDocsControl(ok);
 }
 
 function setHeading(level) {
@@ -110,7 +158,7 @@ async function runMacro(id) {
       await underlineStyle(opts);
       break;
     case 'highlight':
-      setHighlight(opts.color);
+      await setHighlight(opts.color);
       if (opts.bold) simulateClick(document.querySelector('#boldButton'));
       break;
     case 'shrink': // Clear formatting & shrink

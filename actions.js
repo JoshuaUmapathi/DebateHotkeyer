@@ -6,7 +6,7 @@ const HIGHLIGHT_COLORS = [
   ['light magenta 1', 'Magenta']
 ];
 
-// Option types: 'number' | 'checkbox' | 'select'
+// Option types: 'number' | 'checkbox' | 'select' | 'colorgradient'
 const ACTIONS = [
   { id: 'condense', title: 'Condense & Paste', key: 'F3', options: [
     { id: 'size', label: 'Font size (pt)', type: 'number', default: 8 },
@@ -28,7 +28,7 @@ const ACTIONS = [
     { id: 'bold', label: 'Also bold', type: 'checkbox', default: true }
   ] },
   { id: 'highlight', title: 'Highlight', key: 'F11', options: [
-    { id: 'color', label: 'Color', type: 'select', choices: HIGHLIGHT_COLORS, default: 'light yellow 1' },
+    { id: 'color', label: 'Color', type: 'colorgradient', default: '#ffff00' },
     { id: 'bold', label: 'Also bold', type: 'checkbox', default: false }
   ] },
   { id: 'shrink', title: 'Clear & Shrink', key: 'F12', options: [

@@ -60,6 +60,12 @@ function renderExample() {
     (c.body ? `<span class="body">${esc(c.body).slice(0, 400)}</span>` : '');
 }
 
+function clearAiCitation() {
+  $('aiCitationOutput').hidden = true;
+  $('aiCitationOutput').textContent = '';
+  $('copyAiCitationBtn').style.display = 'none';
+}
+
 // ---------- fields ----------
 function missingFields() { return card ? REQUIRED.filter((f) => !String(card[f] || '').trim()) : []; }
 
@@ -73,6 +79,7 @@ function syncFields() {
   $('aiFixBtn').disabled = !card || !missing.length;
   $('aiFixBtn').title = missing.length ? `Missing: ${missing.join(', ')}` : 'Nothing missing';
   $('aiQualsBtn').disabled = !card || !(card.last || card.first || card.author);
+  $('aiCitationBtn').disabled = !card || !card.title || !card.publication;
   renderExample();
 }
 
@@ -80,6 +87,7 @@ document.querySelectorAll('#citeFields input').forEach((input) =>
   input.addEventListener('input', () => {
     card[input.dataset.f] = input.value;
     card.author = '';
+    clearAiCitation();
     if (['first', 'last', 'quals'].includes(input.dataset.f)) $('qualsSource').hidden = true;
     syncFields();
   })
@@ -89,8 +97,8 @@ document.querySelectorAll('#citeFields input').forEach((input) =>
 function showKeySetup(show) { $('keySetup').hidden = !show; }
 function updateKeyRow(hasKey) {
   $('keyRowText').innerHTML = hasKey
-    ? '<span class="ok">●</span> Gemini key saved for AI Fix'
-    : '<span style="color:var(--muted-foreground)">○</span> No Gemini key — AI Fix off';
+    ? '<span class="ok">●</span> Gemini key saved for AI helpers'
+    : '<span style="color:var(--muted-foreground)">○</span> No Gemini key — AI helpers off';
   $('changeKeyBtn').textContent = hasKey ? 'Change' : 'Add key';
 }
 async function getKey() { return (await chrome.storage.local.get('geminiKey')).geminiKey; }
@@ -119,6 +127,7 @@ $('changeKeyBtn').addEventListener('click', () => showKeySetup($('keySetup').hid
 document.querySelectorAll('input[name="citeFormat"]').forEach((r) =>
   r.addEventListener('change', () => {
     citePrefs.citeFormat = r.value;
+    clearAiCitation();
     $('citeFormatSummary').textContent = ({ standard: 'Standard', frontloaded: 'Frontloaded', twoline: 'Two-Line', custom: 'Custom' })[r.value];
     chrome.storage.sync.set({ citeFormat: r.value });
     renderExample();
@@ -126,6 +135,7 @@ document.querySelectorAll('input[name="citeFormat"]').forEach((r) =>
 );
 $('customFormat').addEventListener('input', () => {
   citePrefs.customFormat = $('customFormat').value;
+  clearAiCitation();
   chrome.storage.sync.set({ customFormat: citePrefs.customFormat });
   renderExample();
 });
@@ -242,6 +252,7 @@ $('pullBtn').addEventListener('click', async () => {
       body: result.selection
     };
     $('qualsSource').hidden = true;
+    clearAiCitation();
     if (authors.length > 1) card.author = authors.join(' and ');
     $('citeFields').hidden = false;
     $('copyCardBtn').style.display = 'block';
@@ -299,6 +310,7 @@ async function withBusy(btn, label, fn) {
 }
 
 $('aiFixBtn').addEventListener('click', () => withBusy($('aiFixBtn'), 'Fixing…', async () => {
+  clearAiCitation();
   const missing = missingFields();
   const prompt = `Fill in missing citation fields for a debate card. Use the page context and Google Search if needed.
 Current fields (do NOT change non-empty ones): ${JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, card[f] || ''])))}
@@ -313,7 +325,29 @@ Return ONLY a raw JSON object containing just the missing keys. "date" must be M
   $('status').textContent = filled.length ? `AI filled: ${filled.join(', ')}. Double-check before using.` : 'AI could not find the missing info.';
 }));
 
+$('aiCitationBtn').addEventListener('click', () => withBusy($('aiCitationBtn'), 'Generating…', async () => {
+  if (!card) throw new Error('Pull a citation first.');
+  const facts = Object.fromEntries(FIELDS.map((field) => [field, String(card[field] || '').trim()]));
+  const deterministic = formatCite(card).text;
+  const prompt = `Format the final citation for a debate evidence card. Return only the finished citation as plain text, with no preface or explanation.\n\nUse the provided template and fields. Preserve the template's ordering and punctuation as closely as possible. You may fix spacing and grammar, but do not add, infer, research, or embellish facts. Omit empty fields cleanly. Keep the title in quotation marks. Do not include the article body.\n\nTemplate: ${currentTemplate()}\nFields (the only source of facts): ${JSON.stringify(facts)}\nCurrent deterministic formatting for reference: ${deterministic}`;
+  let output = (await callGemini(prompt, false)).trim();
+  output = output.replace(/^```(?:text)?\s*/i, '').replace(/\s*```$/, '').trim();
+  if (!output) throw new Error('The model returned an empty citation.');
+  $('aiCitationOutput').textContent = output;
+  $('aiCitationOutput').hidden = false;
+  $('copyAiCitationBtn').style.display = 'block';
+  $('status').textContent = 'AI formatted citation from the fields above. Review it before using.';
+}));
+
+$('copyAiCitationBtn').addEventListener('click', async () => {
+  const text = $('aiCitationOutput').textContent;
+  if (!text) return;
+  await navigator.clipboard.writeText(text);
+  $('status').textContent = 'Copied AI citation.';
+});
+
 $('aiQualsBtn').addEventListener('click', () => withBusy($('aiQualsBtn'), 'Searching…', async () => {
+  clearAiCitation();
   const names = card.author
     ? card.author.split(/\s+and\s+/i).map((name) => name.replace(/\bet al\.?$/i, '').trim()).filter(Boolean)
     : [[card.first, card.last].filter(Boolean).join(' ').replace(/\bet al\.?$/i, '').trim()].filter(Boolean);

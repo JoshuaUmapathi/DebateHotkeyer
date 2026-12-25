@@ -1,4 +1,4 @@
-// Tab switching
+  // Tab switching
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab, .panel').forEach((el) => el.classList.remove('active'));
@@ -13,7 +13,11 @@ let actionCfg = defaultActionConfig();
 const hotkeyList = document.getElementById('hotkeyList');
 
 function el(tag, props = {}, children = []) {
-  const n = Object.assign(document.createElement(tag), props);
+  const n = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith('aria-') || key.startsWith('data-')) n.setAttribute(key, value);
+    else n[key] = value;
+  }
   children.forEach((c) => n.append(c));
   return n;
 }
@@ -31,8 +35,34 @@ function summarize(a, cfg) {
   return a.options.map((o) => {
     if (o.type === 'number') return `${cfg[o.id]}pt`;
     if (o.type === 'select') return (o.choices.find(([v]) => v === cfg[o.id]) || [, cfg[o.id]])[1];
+    if (o.type === 'colorgradient') return cfg[o.id] || '#FFFF00';
     return cfg[o.id] ? o.label.replace(/^Also /, '').replace(/^Insert /, '') : null;
   }).filter(Boolean).join(' · ') || 'No adjustments';
+}
+
+function parsePickerColor(value) {
+  const text = String(value || '').trim();
+  const rgba = text.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+  if (rgba) return { r: +rgba[1], g: +rgba[2], b: +rgba[3], a: rgba[4] == null ? 1 : Math.max(0, Math.min(1, +rgba[4])) };
+  const hex = text.replace(/^#/, '');
+  if (/^[\da-f]{3}$/i.test(hex)) return parsePickerColor(`#${[...hex].map((c) => c + c).join('')}`);
+  if (/^[\da-f]{6}$/i.test(hex)) return { r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4, 6), 16), a: 1 };
+  return { r: 255, g: 255, b: 0, a: 1 };
+}
+
+function rgbToHex({ r, g, b }) { return `#${[r, g, b].map((n) => Math.round(n).toString(16).padStart(2, '0')).join('').toUpperCase()}`; }
+function hsvToRgb(h, s, v) {
+  const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+  const sectors = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]];
+  const [r, g, b] = sectors[Math.floor((h % 360) / 60) % 6];
+  return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
+}
+function rgbToHsv({ r, g, b }) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = d === 0 ? 0 : max === r ? 60 * (((g - b) / d) % 6) : max === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  if (h < 0) h += 360;
+  return { h, s: max === 0 ? 0 : d / max, v: max };
 }
 
 const openItems = new Set();
@@ -62,6 +92,52 @@ function renderHotkeys() {
       if (o.type === 'checkbox') {
         control = el('input', { type: 'checkbox', id: inputId, checked: !!cfg[o.id], className: 'switch' });
         control.addEventListener('change', () => { cfg[o.id] = control.checked; refresh(); });
+      } else if (o.type === 'colorgradient') {
+        control = el('div', { className: 'color-gradient' });
+        const parsed = parsePickerColor(cfg[o.id]);
+        let hsv = rgbToHsv(parsed);
+        let alpha = parsed.a;
+        const canvas = el('div', { className: 'cg-canvas', role: 'slider', tabIndex: 0, 'aria-label': 'Choose saturation and brightness' });
+        const marker = el('span', { className: 'cg-marker' });
+        canvas.append(marker);
+        const hue = el('input', { className: 'cg-range', type: 'range', min: 0, max: 359, value: Math.round(hsv.h), 'aria-label': 'Hue' });
+        const opacity = el('input', { className: 'cg-range', type: 'range', min: 0, max: 100, value: Math.round(alpha * 100), 'aria-label': 'Opacity' });
+        opacity.title = 'Opacity preview; Google Docs applies opaque highlights';
+        const mode = el('select', { className: 'cg-mode', 'aria-label': 'Color format' }, [
+          el('option', { value: 'hex', textContent: 'HEX' }), el('option', { value: 'rgba', textContent: 'RGBA' })
+        ]);
+        const valueInput = el('input', { className: 'cg-value', type: 'text', spellcheck: false, 'aria-label': 'Color value' });
+        const preview = el('span', { className: 'cg-preview', 'aria-hidden': 'true' });
+        const commit = () => {
+          const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+          const hex = rgbToHex(rgb);
+          cfg[o.id] = mode.value === 'rgba' ? `rgba(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)}, ${Number(alpha.toFixed(2))})` : hex;
+          valueInput.value = mode.value === 'rgba' ? cfg[o.id] : hex;
+          preview.style.background = `rgba(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)}, ${alpha})`;
+          canvas.style.setProperty('--cg-hue', `hsl(${hsv.h} 100% 50%)`);
+          marker.style.left = `${hsv.s * 100}%`; marker.style.top = `${(1 - hsv.v) * 100}%`;
+          opacity.style.background = `linear-gradient(to right, transparent, ${hex})`;
+          refresh();
+        };
+        const pick = (event) => {
+          const rect = canvas.getBoundingClientRect();
+          hsv.s = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+          hsv.v = 1 - Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+          commit();
+        };
+        canvas.addEventListener('pointerdown', (event) => { canvas.setPointerCapture(event.pointerId); pick(event); });
+        canvas.addEventListener('pointermove', (event) => { if (event.buttons) pick(event); });
+        hue.addEventListener('input', () => { hsv.h = Number(hue.value); commit(); });
+        opacity.addEventListener('input', () => { alpha = Number(opacity.value) / 100; commit(); });
+        mode.addEventListener('change', commit);
+        valueInput.addEventListener('change', () => {
+          const next = parsePickerColor(valueInput.value);
+          alpha = next.a; hsv = rgbToHsv(next); hue.value = Math.round(hsv.h); opacity.value = Math.round(alpha * 100); commit();
+        });
+        control.append(canvas, el('div', { className: 'cg-controls' }, [
+          hue, opacity, preview, mode, valueInput
+        ]));
+        commit();
       } else {
         control = o.type === 'select'
           ? el('select', { id: inputId }, o.choices.map(([v, t]) => el('option', { value: v, textContent: t })))
