@@ -247,20 +247,26 @@ async function callGemini(prompt, search) {
   const key = await getKey();
   if (!key) { showKeySetup(true); throw new Error('Add a Gemini API key to use AI features.'); }
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
+    'https://generativelanguage.googleapis.com/v1beta/interactions',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        ...(search ? { tools: [{ google_search: {} }] } : {}),
-        generationConfig: { temperature: 0.2 }
+        model: 'gemini-3.5-flash-lite',
+        input: prompt,
+        ...(search ? { tools: [{ type: 'google_search' }] } : {}),
+        generation_config: { temperature: 0.2 },
+        store: false
       })
     }
   );
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) throw new Error(data.error?.message || `HTTP ${res.status}`);
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  const text = data.output_text || (data.steps || [])
+    .filter((step) => step.type === 'model_output')
+    .flatMap((step) => step.content || [])
+    .map((part) => part.text || '')
+    .join('');
   if (!text) throw new Error(`Empty response (${data.promptFeedback?.blockReason || 'try again'}).`);
   return text;
 }

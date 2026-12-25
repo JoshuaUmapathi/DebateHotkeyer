@@ -26,12 +26,18 @@ function simulateClick(el) {
   );
 }
 
-function setFontSize(size) {
+async function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
+  simulateClick(input);
   input.focus();
-  input.value = size;
-  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+  input.value = String(size);
+  // Google Docs commits its font-size field on Tab. Enter leaves the value
+  // waiting in the field until the user presses a key themselves.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  input.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true, cancelable: true
+  }));
 }
 
 function setHighlight(colorTitle) {
@@ -66,9 +72,9 @@ function condenseText(raw, pilcrows) {
   return clean.replace(/\s{2,}/g, ' ').trim();
 }
 
-function underlineStyle(opts) {
+async function underlineStyle(opts) {
   // Shared by Underline and Emphasis so both behave identically
-  setFontSize(opts.size);
+  await setFontSize(opts.size);
   if (opts.bold) simulateClick(document.querySelector('#boldButton'));
   simulateClick(document.querySelector('#underlineButton'));
 }
@@ -96,12 +102,12 @@ async function runMacro(id) {
     case 'block': setHeading(3); break;
     case 'tag': setHeading(4); break;
     case 'cite': // Bold + size
-      setFontSize(opts.size);
+      await setFontSize(opts.size);
       simulateClick(document.querySelector('#boldButton'));
       break;
     case 'underline':
     case 'emphasis':
-      underlineStyle(opts);
+      await underlineStyle(opts);
       break;
     case 'highlight':
       setHighlight(opts.color);
@@ -109,7 +115,8 @@ async function runMacro(id) {
       break;
     case 'shrink': // Clear formatting & shrink
       simulateClick(document.querySelector('#clearFormattingButton'));
-      setTimeout(() => setFontSize(opts.size), 40);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      await setFontSize(opts.size);
       break;
   }
 }
