@@ -280,12 +280,9 @@ async function callGemini(prompt, search) {
 
 async function withBusy(btn, label, fn) {
   const old = btn.textContent;
-  const loading = $('loadingScreen');
-  $('loadingText').textContent = btn.id === 'aiQualsBtn' ? 'Gengar is searching Wikipedia…' : 'Gengar is finding citation details…';
-  loading.hidden = false;
   btn.disabled = true; btn.textContent = label;
   try { await fn(); } catch (err) { $('status').textContent = `Error: ${err.message || err}`; }
-  finally { btn.textContent = old; loading.hidden = true; syncFields(); }
+  finally { btn.textContent = old; syncFields(); }
 }
 
 $('aiFixBtn').addEventListener('click', () => withBusy($('aiFixBtn'), 'Fixing…', async () => {
@@ -325,7 +322,7 @@ $('aiQualsBtn').addEventListener('click', () => withBusy($('aiQualsBtn'), 'Searc
 
 async function searchWikipediaAuthor(name) {
   const searchParams = new URLSearchParams({
-    action: 'query', list: 'search', srsearch: `"${name}"`, srwhat: 'title', srlimit: '8', format: 'json', origin: '*'
+    action: 'query', list: 'search', srsearch: `"${name}"`, srlimit: '8', format: 'json', origin: '*'
   });
   const searchResponse = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`);
   const searchData = await searchResponse.json();
