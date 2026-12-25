@@ -26,15 +26,15 @@ function simulateClick(el) {
   );
 }
 
-async function setFontSize(size) {
+function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
   simulateClick(input);
   input.focus();
   input.value = String(size);
   // Google Docs commits its font-size field on Tab. Enter leaves the value
-  // waiting in the field until the user presses a key themselves.
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  // waiting in the field until the user presses a key themselves. Commit in
+  // the same task as opening the input so its dropdown cannot paint onscreen.
   input.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'Tab', code: 'Tab', keyCode: 9, which: 9, bubbles: true, cancelable: true
   }));
@@ -63,7 +63,7 @@ function clickDocsControl(el) {
   return true;
 }
 
-async function setHighlight(color) {
+function setHighlight(color) {
   // In Google Docs the text highlight dropdown is named bgColorButton. Its
   // custom-color dialog applies a true text highlight (not paragraph shading).
   // Docs builds these controls synchronously. Keep the whole menu interaction
@@ -99,11 +99,9 @@ async function setHighlight(color) {
 function setHeading(level) {
   // Uses Docs native heading dropdown (Heading 1–4 = Pocket, Hat, Block, Tag)
   simulateClick(document.querySelector('#headingStyleSelect'));
-  requestAnimationFrame(() => {
-    const items = [...document.querySelectorAll('.goog-menuitem-content')];
-    const target = items.find((el) => el.textContent.trim().startsWith(`Heading ${level}`));
-    if (target) simulateClick(target.closest('.goog-menuitem'));
-  });
+  const items = [...document.querySelectorAll('.goog-menuitem-content')];
+  const target = items.find((el) => el.textContent.trim().startsWith(`Heading ${level}`));
+  if (target) simulateClick(target.closest('.goog-menuitem'));
 }
 
 function condenseText(raw, pilcrows) {
@@ -120,9 +118,9 @@ function condenseText(raw, pilcrows) {
   return clean.replace(/\s{2,}/g, ' ').trim();
 }
 
-async function underlineStyle(opts) {
+function underlineStyle(opts) {
   // Shared by Underline and Emphasis so both behave identically
-  await setFontSize(opts.size);
+  setFontSize(opts.size);
   if (opts.bold) simulateClick(document.querySelector('#boldButton'));
   simulateClick(document.querySelector('#underlineButton'));
 }
@@ -150,21 +148,20 @@ async function runMacro(id) {
     case 'block': setHeading(3); break;
     case 'tag': setHeading(4); break;
     case 'cite': // Bold + size
-      await setFontSize(opts.size);
+      setFontSize(opts.size);
       simulateClick(document.querySelector('#boldButton'));
       break;
     case 'underline':
     case 'emphasis':
-      await underlineStyle(opts);
+      underlineStyle(opts);
       break;
     case 'highlight':
-      await setHighlight(opts.color);
+      setHighlight(opts.color);
       if (opts.bold) simulateClick(document.querySelector('#boldButton'));
       break;
     case 'shrink': // Clear formatting & shrink
       simulateClick(document.querySelector('#clearFormattingButton'));
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      await setFontSize(opts.size);
+      setFontSize(opts.size);
       break;
   }
 }
