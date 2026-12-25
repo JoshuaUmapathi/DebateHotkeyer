@@ -30,37 +30,18 @@ async function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
 
-  // Docs only reliably applies arbitrary sizes through its native menu. Keep
-  // that interaction, but hide the menu for the whole operation so it never
-  // flashes onscreen or remains over the document.
-  const guard = document.createElement('style');
-  guard.textContent = '.goog-menu, [role="menu"] { visibility: hidden !important; opacity: 0 !important; }';
-  document.documentElement.append(guard);
-
-  try {
-    simulateClick(input);
-    input.value = String(size);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-
-    // Let Docs populate the suggestions before selecting the requested size.
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    const targets = [...document.querySelectorAll('.goog-menuitem')]
-      .filter((item) => item.textContent.trim() === String(size));
-    const target = targets[targets.length - 1];
-    if (target) {
-      simulateClick(target);
-    } else {
-      input.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-      }));
-      input.dispatchEvent(new KeyboardEvent('keyup', {
-        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-      }));
-    }
-    input.blur();
-  } finally {
-    guard.remove();
-  }
+  // Never click or focus this field. Both actions open Docs' size chooser.
+  // Dispatch the field's commit events directly so the editor selection stays
+  // active and no popup can be painted or left behind.
+  input.value = String(size);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+  }));
+  input.dispatchEvent(new KeyboardEvent('keyup', {
+    key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
+  }));
 }
 
 function colorToHex(color) {
