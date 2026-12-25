@@ -29,23 +29,15 @@ function simulateClick(el) {
 function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
-  simulateClick(input);
+
+  // Do not click the Docs field: that click opens the size suggestions menu.
+  // The input can be updated and committed directly while preserving the
+  // current selection in the editor.
   input.focus();
   input.value = String(size);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 
-  // Prefer the same native selection path used by Highlight. Clicking the
-  // matching Docs suggestion applies the value and closes the chooser.
-  const sizeItem = [...document.querySelectorAll('.goog-menuitem')]
-    .find((item) => item.textContent.trim() === String(size));
-  if (sizeItem) {
-    simulateClick(sizeItem);
-    input.blur();
-    return;
-  }
-
-  // Google Docs commits this field on Enter. Tab only moves focus and can
-  // leave the size suggestions bar open after the macro finishes.
+  // Enter commits the value without opening the suggestions bar.
   input.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
   }));
@@ -53,11 +45,6 @@ function setFontSize(size) {
     key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
   }));
   input.blur();
-
-  // Keep the same clean finish as Highlight if Docs still has the chooser
-  // mounted after the synthetic commit.
-  const activeMenu = document.querySelector('.goog-menu[style*="visibility: visible"], .goog-menu[aria-hidden="false"]');
-  if (activeMenu) activeMenu.style.display = 'none';
 }
 
 function colorToHex(color) {
