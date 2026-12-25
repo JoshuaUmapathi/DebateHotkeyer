@@ -115,12 +115,17 @@ async function runMacro(id) {
 }
 
 function handleKeydown(e) {
+  if (e.repeat || e.isComposing) return;
   const combo = normalizeCombo(comboFromEvent(e));
   const id = combo && keyMap.get(combo);
   if (!id) return;
   e.preventDefault();
   e.stopImmediatePropagation(); // override native Docs shortcuts like Ctrl+C
-  runMacro(id);
+  // Docs sends keyboard input to a separate editor iframe. Run macros in the
+  // top Docs frame, where the toolbar controls live, instead of querying the
+  // editor iframe for toolbar elements that are not there.
+  if (window.top === window) runMacro(id).catch((error) => console.error('DebateCut macro failed:', error));
+  else chrome.runtime.sendMessage({ type: 'runMacro', id });
 }
 
 function attachListeners() {
@@ -134,3 +139,11 @@ function attachListeners() {
 // editor's about:blank frame. Bind in this frame itself so the listener runs
 // before Docs registers its own handlers and avoid duplicate parent/child binds.
 attachListeners();
+
+// Chrome extension commands and editor-frame shortcuts both reach the top
+// Docs frame through the background worker so all macros use the Docs UI DOM.
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type !== 'runMacro' || window.top !== window) return;
+  if (!ACTIONS.some((action) => action.id === message.id)) return;
+  runMacro(message.id).catch((error) => console.error('DebateCut macro failed:', error));
+});
