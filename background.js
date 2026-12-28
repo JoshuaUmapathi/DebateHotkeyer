@@ -3,8 +3,8 @@ chrome.sidePanel
   .catch((err) => console.error(err));
 
 const commandActions = [
-  'condense', 'pocket', 'hat', 'block', 'tag',
-  'cite', 'underline', 'emphasis', 'highlight', 'shrink'
+  'condense', 'cite', 'underline', 'shrink',
+  'pocket', 'hat', 'block', 'tag', 'emphasis', 'highlight'
 ];
 
 function sendMacroToActiveDoc(id, tabId) {

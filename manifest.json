@@ -19,15 +19,15 @@
   },
   "commands": {
     "slot1": { "suggested_key": { "default": "Ctrl+Shift+1", "mac": "MacCtrl+Shift+1" }, "description": "DebateCut: Condense & Paste" },
-    "slot2": { "suggested_key": { "default": "Ctrl+Shift+2", "mac": "MacCtrl+Shift+2" }, "description": "DebateCut: Pocket" },
-    "slot3": { "suggested_key": { "default": "Ctrl+Shift+3", "mac": "MacCtrl+Shift+3" }, "description": "DebateCut: Hat" },
-    "slot4": { "suggested_key": { "default": "Ctrl+Shift+4", "mac": "MacCtrl+Shift+4" }, "description": "DebateCut: Block" },
-    "slot5": { "suggested_key": { "default": "Ctrl+Shift+5", "mac": "MacCtrl+Shift+5" }, "description": "DebateCut: Tag" },
-    "slot6": { "suggested_key": { "default": "Ctrl+Shift+6", "mac": "MacCtrl+Shift+6" }, "description": "DebateCut: Cite" },
-    "slot7": { "suggested_key": { "default": "Ctrl+Shift+7", "mac": "MacCtrl+Shift+7" }, "description": "DebateCut: Underline" },
-    "slot8": { "suggested_key": { "default": "Ctrl+Shift+8", "mac": "MacCtrl+Shift+8" }, "description": "DebateCut: Emphasis" },
-    "slot9": { "suggested_key": { "default": "Ctrl+Shift+9", "mac": "MacCtrl+Shift+9" }, "description": "DebateCut: Highlight" },
-    "slot10": { "suggested_key": { "default": "Ctrl+Shift+0", "mac": "MacCtrl+Shift+0" }, "description": "DebateCut: Clear & Shrink" }
+    "slot2": { "suggested_key": { "default": "Ctrl+Shift+2", "mac": "MacCtrl+Shift+2" }, "description": "DebateCut: Cite" },
+    "slot3": { "suggested_key": { "default": "Ctrl+Shift+3", "mac": "MacCtrl+Shift+3" }, "description": "DebateCut: Underline" },
+    "slot4": { "suggested_key": { "default": "Ctrl+Shift+4", "mac": "MacCtrl+Shift+4" }, "description": "DebateCut: Clear & Shrink" },
+    "slot5": { "description": "DebateCut: Pocket" },
+    "slot6": { "description": "DebateCut: Hat" },
+    "slot7": { "description": "DebateCut: Block" },
+    "slot8": { "description": "DebateCut: Tag" },
+    "slot9": { "description": "DebateCut: Emphasis" },
+    "slot10": { "description": "DebateCut: Highlight" }
   },
   "action": {
     "default_title": "Open DebateCut Sidebar"
