@@ -53,6 +53,14 @@ async function setFontSize(size) {
     }
     control.setAttribute('aria-expanded', 'false');
   };
+  const hideMenuVisualOnly = () => {
+    const menu = getMenu();
+    if (menu) {
+      menu.style.display = 'none';
+      menu.style.visibility = 'hidden';
+      menu.setAttribute('data-debatecut-hidden', 'true');
+    }
+  };
   const closeMenu = () => {
     if (control.getAttribute('aria-expanded') === 'true') {
       input.focus();
@@ -104,7 +112,10 @@ async function setFontSize(size) {
     }
 
     // Older Docs builds do not expose a menu until the combo is focused.
-    hideMenu();
+    // Keep Docs' combo state alive while it commits a non-preset value. The
+    // menu is hidden visually, but aria-expanded is not changed until after
+    // the input's Enter/change handlers have run.
+    hideMenuVisualOnly();
     input.focus();
     input.select();
     input.value = String(size);
@@ -113,13 +124,19 @@ async function setFontSize(size) {
       key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
       bubbles: true, cancelable: true
     }));
+    input.dispatchEvent(new KeyboardEvent('keypress', {
+      key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+      bubbles: true, cancelable: true
+    }));
     input.dispatchEvent(new KeyboardEvent('keyup', {
       key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
       bubbles: true, cancelable: true
     }));
+    await settleDocs();
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await settleDocs();
-    closeMenu();
+    input.blur();
+    hideMenu();
   } finally {
     fontSizeMacroActive = false;
   }
