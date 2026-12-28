@@ -26,65 +26,19 @@ function simulateClick(el) {
   );
 }
 
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[char]));
-}
-
-function sizeClipboardHtml(html, size) {
-  const doc = new DOMParser().parseFromString(html || '', 'text/html');
-  const elements = [...doc.body.querySelectorAll('*')];
-  elements.forEach((element) => { element.style.fontSize = `${size}pt`; });
-  return `<span style="font-size:${size}pt">${doc.body.innerHTML}</span>`;
-}
-
-async function setFontSizeFromSelection(size) {
-  // Copying first keeps the user's existing selection active in Docs while we
-  // transform the rich clipboard representation off-screen.
-  document.execCommand('copy');
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const clipboardItems = await navigator.clipboard.read();
-  let html = '';
-  let text = '';
-  for (const item of clipboardItems) {
-    if (!text && item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text();
-    if (!html && item.types.includes('text/html')) html = await (await item.getType('text/html')).text();
-  }
-  if (!html && !text) throw new Error('No selected text was available to resize.');
-
-  const sizedHtml = html
-    ? sizeClipboardHtml(html, size)
-    : `<span style="font-size:${size}pt">${escapeHtml(text)}</span>`;
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      'text/html': new Blob([sizedHtml], { type: 'text/html' }),
-      'text/plain': new Blob([text], { type: 'text/plain' })
-    })
-  ]);
-  document.execCommand('paste');
-}
-
-function setFontSizeViaToolbar(size) {
+function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
+
+  // Google Docs commits this field from the selected input value and a
+  // keypress event. Do not click, blur, or dispatch input/change events: those
+  // paths can open the chooser or cause Docs to discard the selected value.
   input.select();
   input.value = String(size);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
   const enter = document.createEvent('Event');
   enter.initEvent('keypress', true, true);
   enter.key = 'Enter'; enter.code = 'Enter'; enter.keyCode = 13; enter.which = 13;
   input.dispatchEvent(enter);
-  input.blur();
-}
-
-async function setFontSize(size) {
-  try {
-    await setFontSizeFromSelection(size);
-  } catch (error) {
-    console.warn('DebateCut clipboard font-size path failed; using Docs fallback:', error);
-    setFontSizeViaToolbar(size);
-  }
 }
 
 function colorToHex(color) {
