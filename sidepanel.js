@@ -226,13 +226,6 @@ function startRecording(btn, id, onDone) {
     if (e.key === 'Escape' && !modLabel(e)) { finish(prev); return; }
     const combo = comboFromEvent(e);
     if (!combo) { btn.textContent = `${modLabel(e)}+…`; return; } // modifier held, show live
-    const normalized = normalizeCombo(combo);
-    if (NATIVE_EDIT_SHORTCUTS.has(normalized)) {
-      btn.textContent = 'Reserved';
-      finish(prev);
-      cfgStatus.textContent = 'That shortcut is reserved by Google Docs.';
-      return;
-    }
     actionCfg[id].key = combo;
     finish(combo);
   };

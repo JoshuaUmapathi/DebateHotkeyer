@@ -45,11 +45,6 @@ function defaultActionConfig() {
   return cfg;
 }
 
-const NATIVE_EDIT_SHORTCUTS = new Set([
-  'Ctrl+Z', 'Cmd+Z', 'Ctrl+Y', 'Cmd+Y', 'Ctrl+Shift+Z', 'Cmd+Shift+Z',
-  'Ctrl+C', 'Cmd+C', 'Ctrl+X', 'Cmd+X', 'Ctrl+V', 'Cmd+V', 'Ctrl+A', 'Cmd+A'
-]);
-
 function mergeActionConfig(saved) {
   const cfg = defaultActionConfig();
   for (const id in saved || {}) if (cfg[id]) cfg[id] = { ...cfg[id], ...saved[id] };
@@ -60,7 +55,6 @@ function mergeActionConfig(saved) {
       cfg[action.id][option.id] = Number.isFinite(value) && value >= 1 && value <= 400
         ? value : option.default;
     }
-    if (NATIVE_EDIT_SHORTCUTS.has(normalizeCombo(cfg[action.id].key))) cfg[action.id].key = action.key;
   }
   return cfg;
 }
