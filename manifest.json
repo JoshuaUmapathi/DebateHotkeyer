@@ -8,24 +8,10 @@
     "https://docs.google.com/document/*",
     "https://en.wikipedia.org/*",
     "https://generativelanguage.googleapis.com/*",
-    "https://api.crossref.org/*",
-    "http://*/*",
-    "https://*/*"
+    "https://api.crossref.org/*"
   ],
   "background": {
     "service_worker": "background.js"
-  },
-  "commands": {
-    "slot1": { "description": "DebateCut: Condense & Paste" },
-    "slot2": { "description": "DebateCut: Pocket" },
-    "slot3": { "description": "DebateCut: Hat" },
-    "slot4": { "description": "DebateCut: Block" },
-    "slot5": { "description": "DebateCut: Tag" },
-    "slot6": { "description": "DebateCut: Cite" },
-    "slot7": { "description": "DebateCut: Underline" },
-    "slot8": { "description": "DebateCut: Emphasis" },
-    "slot9": { "description": "DebateCut: Highlight" },
-    "slot10": { "description": "DebateCut: Clear & Shrink" }
   },
   "action": {
     "default_title": "Open DebateCut Sidebar"
@@ -40,12 +26,6 @@
       "all_frames": true,
       "match_about_blank": true,
       "run_at": "document_start"
-    },
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "exclude_matches": ["https://docs.google.com/*"],
-      "js": ["scraper.js"],
-      "run_at": "document_idle"
     }
   ]
 }

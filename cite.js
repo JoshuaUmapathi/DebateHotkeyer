@@ -29,7 +29,9 @@ const yy = (date) => ((String(date).match(/(\d{4})(?!.*\d{4})/) || [, ''])[1]).s
 
 // ---------- formatting ----------
 function currentTemplate() {
-  return citePrefs.citeFormat === 'custom' ? citePrefs.customFormat : CITE_FORMATS[citePrefs.citeFormat];
+  return citePrefs.citeFormat === 'custom'
+    ? (typeof citePrefs.customFormat === 'string' && citePrefs.customFormat ? citePrefs.customFormat : DEFAULT_CUSTOM)
+    : CITE_FORMATS[citePrefs.citeFormat];
 }
 
 function formatCite(c) {
@@ -38,18 +40,21 @@ function formatCite(c) {
     author, first: c.first, last: c.last || author, quals: c.quals, date: c.date || 'No Date',
     y: yy(c.date) || 'ND', title: c.title, publication: c.publication, url: c.url, accessed: today()
   };
-  let tpl = currentTemplate();
+  let tpl = currentTemplate() || CITE_FORMATS.standard;
   if (!vals.quals) tpl = tpl.replace(/,\s*%quals%/g, '');
-  const short = `${vals.last} ${vals.y}`.trim();
-  let text = '', html = '';
-  for (const part of tpl.split(/(%\w+%)/)) {
+  const shortMarker = '\u0000';
+  tpl = tpl.replace(/%last%(\s+)%y%/, `${shortMarker}%last%$1%y%${shortMarker}`);
+  let text = '', html = '', inShort = false;
+  for (const part of tpl.split(/(\u0000|%\w+%)/)) {
+    if (part === shortMarker) { inShort = !inShort; continue; }
     const m = part.match(/^%(\w+)%$/);
     if (!m) { text += part; html += esc(part); continue; }
     if (m[1] === 'linebreak') { text += '\n'; html += '<br>'; continue; }
     const v = vals[m[1]] ?? part;
-    text += v; html += esc(v);
+    text += v;
+    const rendered = esc(v);
+    html += inShort ? `<b class="short">${rendered}</b>` : rendered;
   }
-  html = html.replace(esc(short), `<b class="short">${esc(short)}</b>`);
   return { text, html };
 }
 
@@ -110,7 +115,9 @@ chrome.storage.local.get(['geminiKey'], (d) => {
 });
 chrome.storage.sync.get(citePrefs, (p) => {
   citePrefs = { ...citePrefs, ...p };
-  document.querySelector(`input[name="citeFormat"][value="${citePrefs.citeFormat}"]`).checked = true;
+  const validFormats = new Set(['standard', 'frontloaded', 'twoline', 'custom']);
+  if (!validFormats.has(citePrefs.citeFormat)) citePrefs.citeFormat = 'standard';
+  document.querySelector(`input[name="citeFormat"][value="${citePrefs.citeFormat}"]`)?.click();
   $('citeFormatSummary').textContent = ({ standard: 'Standard', frontloaded: 'Frontloaded', twoline: 'Two-Line', custom: 'Custom' })[citePrefs.citeFormat] || 'Standard';
   $('customFormat').value = citePrefs.customFormat;
   renderExample();
@@ -278,26 +285,20 @@ async function callGemini(prompt, search) {
   const key = await getKey();
   if (!key) { showKeySetup(true); throw new Error('Add a Gemini API key to use AI features.'); }
   const res = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/interactions',
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        model: 'gemini-3.5-flash-lite',
-        input: prompt,
-        ...(search ? { tools: [{ type: 'google_search' }] } : {}),
-        generation_config: { temperature: 0.2 },
-        store: false
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        ...(search ? { tools: [{ google_search: {} }] } : {}),
+        generationConfig: { temperature: 0.2 }
       })
     }
   );
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) throw new Error(data.error?.message || `HTTP ${res.status}`);
-  const text = data.output_text || (data.steps || [])
-    .filter((step) => step.type === 'model_output')
-    .flatMap((step) => step.content || [])
-    .map((part) => part.text || '')
-    .join('');
+  const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
   if (!text) throw new Error(`Empty response (${data.promptFeedback?.blockReason || 'try again'}).`);
   return text;
 }
@@ -371,7 +372,11 @@ const QUAL_ROLE = /\b(professor|researcher|scientist|economist|historian|directo
 const QUAL_CREDENTIAL = /\b(Ph\.?D\.?|doctorate|M\.?A\.?|M\.?S\.?|M\.?B\.?A\.?|B\.?A\.?|B\.?S\.?|J\.?D\.?|M\.?D\.?|degree|graduated|studied at|earned|received)\b/i;
 const QUAL_AFFILIATION = /\b(university|college|institute|school|laboratory|company|foundation|government|department|hospital|center|centre)\b/i;
 const normalizePerson = (value) => String(value || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-const authorCacheKey = (name) => `authorquals:${normalizePerson(name)}:${new URL(card.url).hostname}`;
+const authorCacheKey = (name) => {
+  let host = '';
+  try { host = new URL(card?.url || '').hostname; } catch {}
+  return `authorquals:${normalizePerson(name)}:${host}`;
+};
 function blankAuthorResult(name, tier) {
   return { full_name: name, credentials: [], current_role: '', affiliation: '', topic_relevance: 'unverified', tier_resolved: tier, confidence_score: 0, verification_sources: [] };
 }

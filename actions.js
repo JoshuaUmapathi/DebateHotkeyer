@@ -54,6 +54,12 @@ function mergeActionConfig(saved) {
   const cfg = defaultActionConfig();
   for (const id in saved || {}) if (cfg[id]) cfg[id] = { ...cfg[id], ...saved[id] };
   for (const action of ACTIONS) {
+    for (const option of action.options) {
+      if (option.type !== 'number') continue;
+      const value = Number(cfg[action.id][option.id]);
+      cfg[action.id][option.id] = Number.isFinite(value) && value >= 1 && value <= 400
+        ? value : option.default;
+    }
     if (NATIVE_EDIT_SHORTCUTS.has(normalizeCombo(cfg[action.id].key))) cfg[action.id].key = action.key;
   }
   return cfg;

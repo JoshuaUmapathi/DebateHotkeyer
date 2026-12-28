@@ -24,11 +24,25 @@ function el(tag, props = {}, children = []) {
 
 function markConflicts() {
   const counts = {};
-  for (const id in actionCfg) if (actionCfg[id].key) counts[actionCfg[id].key] = (counts[actionCfg[id].key] || 0) + 1;
+  for (const id in actionCfg) {
+    const key = normalizeCombo(actionCfg[id].key);
+    if (key) counts[key] = (counts[key] || 0) + 1;
+  }
   hotkeyList.querySelectorAll('button.rec, kbd.hk-badge').forEach((b) => {
-    const k = actionCfg[b.dataset.id].key;
+    const k = normalizeCombo(actionCfg[b.dataset.id]?.key);
     b.classList.toggle('conflict', !!k && counts[k] > 1);
   });
+}
+
+function validNumber(value, fallback = 1) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 1 && number <= 400 ? number : fallback;
+}
+
+function sanitizeActionConfig() {
+  const clean = mergeActionConfig(actionCfg);
+  actionCfg = clean;
+  return clean;
 }
 
 function summarize(a, cfg) {
@@ -119,6 +133,17 @@ function renderHotkeys() {
           opacity.style.background = `linear-gradient(to right, transparent, ${hex})`;
           refresh();
         };
+        const renderPicker = () => {
+          const rgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
+          const hex = rgbToHex(rgb);
+          valueInput.value = mode.value === 'rgba'
+            ? `rgba(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)}, ${Number(alpha.toFixed(2))})`
+            : hex;
+          preview.style.background = `rgba(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)}, ${alpha})`;
+          canvas.style.setProperty('--cg-hue', `hsl(${hsv.h} 100% 50%)`);
+          marker.style.left = `${hsv.s * 100}%`; marker.style.top = `${(1 - hsv.v) * 100}%`;
+          opacity.style.background = `linear-gradient(to right, transparent, ${hex})`;
+        };
         const pick = (event) => {
           const rect = canvas.getBoundingClientRect();
           hsv.s = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
@@ -137,13 +162,31 @@ function renderHotkeys() {
         control.append(canvas, el('div', { className: 'cg-controls' }, [
           hue, opacity, preview, mode, valueInput
         ]));
-        commit();
+        mode.value = /^rgba/i.test(String(cfg[o.id])) ? 'rgba' : 'hex';
+        renderPicker();
       } else {
         control = o.type === 'select'
           ? el('select', { id: inputId }, o.choices.map(([v, t]) => el('option', { value: v, textContent: t })))
           : el('input', { type: 'number', id: inputId, min: 1, max: 400 });
-        control.value = cfg[o.id];
-        control.addEventListener('input', () => { cfg[o.id] = o.type === 'number' ? Number(control.value) : control.value; refresh(); });
+        control.value = o.type === 'number' ? validNumber(cfg[o.id], o.default) : cfg[o.id];
+        if (o.type === 'number') {
+          control.step = 'any';
+          control.addEventListener('input', () => {
+            const value = Number(control.value);
+            control.setCustomValidity(control.value === '' || !Number.isFinite(value) || value < 1 || value > 400
+              ? 'Enter a number from 1 to 400.' : '');
+            if (!control.validationMessage) cfg[o.id] = value;
+            refresh();
+          });
+          control.addEventListener('blur', () => {
+            cfg[o.id] = validNumber(control.value, o.default);
+            control.value = cfg[o.id];
+            control.setCustomValidity('');
+            refresh();
+          });
+        } else {
+          control.addEventListener('input', () => { cfg[o.id] = control.value; refresh(); });
+        }
       }
       content.append(el('div', { className: 'hk-row' }, [el('label', { htmlFor: inputId, textContent: o.label }), control]));
     }
@@ -183,6 +226,13 @@ function startRecording(btn, id, onDone) {
     if (e.key === 'Escape' && !modLabel(e)) { finish(prev); return; }
     const combo = comboFromEvent(e);
     if (!combo) { btn.textContent = `${modLabel(e)}+…`; return; } // modifier held, show live
+    const normalized = normalizeCombo(combo);
+    if (NATIVE_EDIT_SHORTCUTS.has(normalized)) {
+      btn.textContent = 'Reserved';
+      finish(prev);
+      cfgStatus.textContent = 'That shortcut is reserved by Google Docs.';
+      return;
+    }
     actionCfg[id].key = combo;
     finish(combo);
   };
@@ -220,7 +270,7 @@ document.getElementById('saveCfg').addEventListener('click', () => {
     cfgStatus.textContent = 'Resolve duplicate shortcuts (red) before saving.';
     return;
   }
-  chrome.storage.sync.set({ actions: actionCfg }, () => { cfgStatus.textContent = 'Saved.'; });
+  chrome.storage.sync.set({ actions: sanitizeActionConfig() }, () => { cfgStatus.textContent = 'Saved.'; renderHotkeys(); });
 });
 document.getElementById('resetCfg').addEventListener('click', () => {
   actionCfg = defaultActionConfig();

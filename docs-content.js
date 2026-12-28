@@ -1,10 +1,14 @@
 // ACTIONS, mergeActionConfig, comboFromEvent come from actions.js
 let config = mergeActionConfig({});
 let keyMap = new Map(); // combo -> action id
+let fontSizeMacroActive = false;
 
 function rebuildKeyMap() {
   keyMap = new Map();
-  for (const a of ACTIONS) if (config[a.id].key) keyMap.set(normalizeCombo(config[a.id].key), a.id);
+  for (const a of ACTIONS) {
+    const action = config[a.id];
+    if (action?.key) keyMap.set(normalizeCombo(action.key), a.id);
+  }
 }
 rebuildKeyMap();
 
@@ -12,9 +16,9 @@ chrome.storage.sync.get({ actions: {} }, (saved) => {
   config = mergeActionConfig(saved.actions);
   rebuildKeyMap();
 });
-chrome.storage.onChanged.addListener((changes) => {
-  if (changes.actions) {
-    config = mergeActionConfig(changes.actions.newValue);
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'sync' && changes.actions) {
+    config = mergeActionConfig(changes.actions.newValue || {});
     rebuildKeyMap();
   }
 });
@@ -26,60 +30,105 @@ function simulateClick(el) {
   );
 }
 
-function setFontSize(size) {
+async function setFontSize(size) {
   const control = document.querySelector('#fontSizeSelect');
   const input = control?.querySelector('input');
   if (!control || !input) return;
 
   const getMenu = () => {
-    const ownedId = control.getAttribute('aria-owns');
-    return ownedId ? document.getElementById(ownedId) : null;
+    const ownedId = control.getAttribute('aria-owns') || control.getAttribute('aria-controls');
+    if (ownedId) return document.getElementById(ownedId);
+    return [...document.querySelectorAll('.goog-menu, [role="menu"]')]
+      .filter((menu) => menu.getAttribute('aria-hidden') !== 'true')
+      .find((menu) => [...menu.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
+        .some((item) => /^\d+$/.test(item.textContent.replace(/\s+/g, ' ').trim()))) || null;
   };
-  const menuBeforeOpen = getMenu();
-  if (menuBeforeOpen) {
-    // A previous interrupted macro may have left the menu hidden. Restore it
-    // before Docs opens it again, then hide it after the new selection.
-    menuBeforeOpen.style.removeProperty('display');
-    menuBeforeOpen.style.removeProperty('visibility');
-  }
-  const findOption = () => {
-    const ownedMenu = getMenu();
-    const scope = ownedMenu || document;
-    return [...scope.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
-      .find((item) => item.textContent.replace(/\s+/g, ' ').trim() === String(size));
-  };
-
-  // Select the requested native menu item directly. The menu is opened and
-  // closed inside one JavaScript task, so Docs applies the size without a
-  // visible chooser being painted over the document.
-  let option = findOption();
-  if (control.getAttribute('aria-expanded') !== 'true') {
-    simulateClick(input);
-    option = findOption() || option;
-  }
-  if (option) {
-    simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
+  const hideMenu = () => {
     const menu = getMenu();
     if (menu) {
       menu.style.display = 'none';
       menu.style.visibility = 'hidden';
+      menu.setAttribute('data-debatecut-hidden', 'true');
     }
-    return;
-  }
+    control.setAttribute('aria-expanded', 'false');
+  };
+  const closeMenu = () => {
+    hideMenu();
+    input.blur();
+  };
+  const openMenu = () => {
+    const menu = getMenu();
+    if (menu) {
+      menu.style.removeProperty('display');
+      menu.style.removeProperty('visibility');
+      menu.removeAttribute('data-debatecut-hidden');
+    }
+    control.setAttribute('aria-expanded', 'false');
+    simulateClick(input);
+  };
+  const findOption = () => {
+    const ownedMenu = getMenu();
+    if (!ownedMenu) return null;
+    const scope = ownedMenu;
+    return [...scope.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
+      .find((item) => item.textContent.replace(/\s+/g, ' ').trim() === String(size));
+  };
 
-  // Older Docs builds do not expose aria-owns until the combo is focused.
-  input.select();
-  input.value = String(size);
-  const enter = document.createEvent('Event');
-  enter.initEvent('keypress', true, true);
-  enter.key = 'Enter'; enter.code = 'Enter'; enter.keyCode = 13; enter.which = 13;
-  input.dispatchEvent(enter);
+  // Always reset the combo first. This prevents a hidden menu from being
+  // mistaken for an open menu after a previous formatting action.
+  fontSizeMacroActive = true;
+  try {
+    closeMenu();
+    openMenu();
+    const option = findOption();
+    if (option) {
+      simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
+      closeMenu();
+      // Docs finishes applying the selected size from its event queue. Let
+      // that handler complete before the caller toggles bold/underline.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      closeMenu();
+      return;
+    }
+
+    // Older Docs builds do not expose a menu until the combo is focused.
+    hideMenu();
+    input.focus();
+    input.select();
+    input.value = String(size);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+      bubbles: true, cancelable: true
+    }));
+    input.dispatchEvent(new KeyboardEvent('keyup', {
+      key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+      bubbles: true, cancelable: true
+    }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    closeMenu();
+  } finally {
+    fontSizeMacroActive = false;
+  }
+}
+
+function restoreFontSizeMenuForManualUse(target) {
+  if (fontSizeMacroActive || !target?.closest?.('#fontSizeSelect')) return;
+  const control = document.querySelector('#fontSizeSelect');
+  const menuId = control?.getAttribute('aria-owns') || control?.getAttribute('aria-controls');
+  const menu = menuId ? document.getElementById(menuId) : null;
+  if (menu) {
+    menu.style.removeProperty('display');
+    menu.style.removeProperty('visibility');
+    menu.removeAttribute('data-debatecut-hidden');
+  }
 }
 
 function colorToHex(color) {
   const legacy = {
-    'light yellow 1': '#ffff00', 'light cyan 1': '#00ffff',
-    'light green 1': '#00ff00', 'light magenta 1': '#ff00ff'
+    'light yellow 1': '#FFFF00', 'light cyan 1': '#00FFFF',
+    'light green 1': '#00FF00', 'light magenta 1': '#FF00FF'
   };
   const value = String(color || '#ffff00').trim();
   if (legacy[value.toLowerCase()]) return legacy[value.toLowerCase()];
@@ -99,49 +148,68 @@ function clickDocsControl(el) {
   return true;
 }
 
+function setDocsToggle(selector, enabled) {
+  const control = document.querySelector(selector);
+  if (!control) return false;
+  const pressed = control.getAttribute('aria-pressed');
+  if (pressed == null || (pressed === 'true') !== enabled) simulateClick(control);
+  return true;
+}
+
 function setHighlight(color) {
   // In Google Docs the text highlight dropdown is named bgColorButton. Its
   // custom-color dialog applies a true text highlight (not paragraph shading).
   // Docs builds these controls synchronously. Keep the whole menu interaction
   // in one task so the browser cannot paint the palette or color dialog.
-  if (!clickDocsControl(document.querySelector('#bgColorButton'))) return;
+  const button = document.querySelector('#bgColorButton');
+  if (!button) return;
+  const wasOpen = button.getAttribute('aria-expanded') === 'true';
+  if (!wasOpen) clickDocsControl(button);
+  const finish = () => {
+    if (button.getAttribute('aria-expanded') === 'true') clickDocsControl(button);
+  };
 
   const hex = colorToHex(color);
   const swatches = [...document.querySelectorAll('td[aria-label^="Custom Color "]')];
   const existing = swatches.find((cell) => colorToHex(cell.getAttribute('aria-label').replace(/^Custom Color\s*/i, '')) === hex);
-  if (existing) { clickDocsControl(existing); return; }
+  if (existing) { clickDocsControl(existing); finish(); return; }
 
   // Existing built-in Docs palette colors can be chosen directly by title.
   const legacyTitle = String(color || '').toLowerCase();
   if (/^light (yellow|cyan|green|magenta) 1$/.test(legacyTitle)) {
     const swatch = [...document.querySelectorAll('.goog-palette-cell')]
       .find((cell) => cell.title?.toLowerCase() === legacyTitle);
-    if (swatch) { clickDocsControl(swatch); return; }
+    if (swatch) { clickDocsControl(swatch); finish(); return; }
   }
 
   const addColor = document.querySelector('td[aria-label="Add a custom color"]');
-  if (!clickDocsControl(addColor)) return;
+  if (!clickDocsControl(addColor)) { finish(); return; }
   const input = document.querySelector('.docs-material-hsv-color-picker-input');
-  if (!input) return;
+  if (!input) { finish(); return; }
   input.focus();
   input.value = hex;
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
-  const ok = [...document.querySelectorAll('button, [role="button"]')]
+  const dialog = input.closest('[role="dialog"], .docs-material-colorpicker-dialog') || input.parentElement;
+  const ok = [...(dialog?.querySelectorAll('button, [role="button"]') || [])]
     .find((button) => button.textContent.trim() === 'OK');
   clickDocsControl(ok);
+  finish();
 }
 
 function setHeading(level) {
   // Uses Docs native heading dropdown (Heading 1–4 = Pocket, Hat, Block, Tag)
-  simulateClick(document.querySelector('#headingStyleSelect'));
+  const control = document.querySelector('#headingStyleSelect');
+  if (!control) return;
+  if (control.getAttribute('aria-expanded') !== 'true') simulateClick(control);
   const items = [...document.querySelectorAll('.goog-menuitem-content')];
   const target = items.find((el) => el.textContent.trim().startsWith(`Heading ${level}`));
   if (target) simulateClick(target.closest('.goog-menuitem'));
+  else if (control.getAttribute('aria-expanded') === 'true') simulateClick(control);
 }
 
 function condenseText(raw, pilcrows) {
-  let clean = raw
+  let clean = String(raw || '').replace(/\r\n?/g, '\n')
     .replace(/(\w)-\s*\n\s*(\w)/g, '$1$2')     // rejoin hyphenated PDF wraps
     .replace(/\[\d+\]/g, '')                   // strip [1] footnotes
     .replace(/\t+/g, ' ');
@@ -154,25 +222,45 @@ function condenseText(raw, pilcrows) {
   return clean.replace(/\s{2,}/g, ' ').trim();
 }
 
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function forwardCondenseToEditor() {
+  if (window.top !== window) return false;
+  const editor = document.querySelector('.docs-texteventtarget-iframe');
+  if (!editor?.contentWindow) return false;
+  editor.contentWindow.postMessage({ source: 'debatecut', type: 'condense' }, '*');
+  return true;
+}
+
 async function underlineStyle(opts) {
   // Shared by Underline and Emphasis so both behave identically
   await setFontSize(opts.size);
-  if (opts.bold) simulateClick(document.querySelector('#boldButton'));
-  simulateClick(document.querySelector('#underlineButton'));
+  if (opts.bold) setDocsToggle('#boldButton', true);
+  setDocsToggle('#underlineButton', true);
 }
 
 let macroRunning = false;
 async function runMacro(id) {
   if (macroRunning) return;
-  macroRunning = true;
   const opts = config[id];
+  if (!opts) return;
+  macroRunning = true;
   try {
     switch (id) {
     case 'condense': {
+      // Clipboard reads and paste must run in Docs' editor iframe. The top
+      // shell is not the editable target and often has no user activation.
+      if (forwardCondenseToEditor()) break;
       // Condense clipboard text (CardMirror F3) and copy back as clean HTML
       const raw = await navigator.clipboard.readText();
       const condensed = condenseText(raw, opts.pilcrows);
-      const html = `<span style="font-size:${opts.size}pt;font-family:Calibri,sans-serif;">${condensed}</span>`;
+      const html = `<span style="font-size:${Number(opts.size) || 8}pt;font-family:Calibri,sans-serif;">${escapeHtml(condensed)}</span>`;
       await navigator.clipboard.write([
         new ClipboardItem({
           'text/html': new Blob([html], { type: 'text/html' }),
@@ -180,6 +268,9 @@ async function runMacro(id) {
         })
       ]);
       // Trigger native paste
+      // This content script also runs in Docs' editor iframe. Pasting from
+      // that frame targets the actual editable surface instead of the top
+      // Docs shell, which cannot reliably receive execCommand('paste').
       document.execCommand('paste');
       break;
     }
@@ -189,7 +280,7 @@ async function runMacro(id) {
     case 'tag': setHeading(4); break;
     case 'cite': // Bold + size
       await setFontSize(opts.size);
-      simulateClick(document.querySelector('#boldButton'));
+      setDocsToggle('#boldButton', true);
       break;
     case 'underline':
     case 'emphasis':
@@ -197,10 +288,11 @@ async function runMacro(id) {
       break;
     case 'highlight':
       setHighlight(opts.color);
-      if (opts.bold) simulateClick(document.querySelector('#boldButton'));
+      if (opts.bold) setDocsToggle('#boldButton', true);
       break;
     case 'shrink': // Clear formatting & shrink
       simulateClick(document.querySelector('#clearFormattingButton'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
       await setFontSize(opts.size);
       break;
     }
@@ -211,6 +303,9 @@ async function runMacro(id) {
 
 function handleKeydown(e) {
   if (e.repeat || e.isComposing) return;
+  const target = e.target;
+  if (target?.matches?.('input, textarea, select, [contenteditable="true"]') &&
+      !target.closest?.('.docs-texteventtarget-iframe')) return;
   const combo = normalizeCombo(comboFromEvent(e));
   const id = combo && keyMap.get(combo);
   if (!id) return;
@@ -220,24 +315,33 @@ function handleKeydown(e) {
   // Docs sends keyboard input to a separate editor iframe. Run macros in the
   // top Docs frame, where the toolbar controls live, instead of querying the
   // editor iframe for toolbar elements that are not there.
-  if (window.top === window) runMacro(id).catch((error) => console.error('DebateCut macro failed:', error));
+  if (id === 'condense' || window.top === window) {
+    runMacro(id).catch((error) => console.error('DebateCut macro failed:', error));
+  }
   else chrome.runtime.sendMessage({ type: 'runMacro', id });
 }
 
 function attachListeners() {
   if (!window.__debateCutBound) {
     window.addEventListener('keydown', handleKeydown, true);
+    document.addEventListener('mousedown', (e) => restoreFontSizeMenuForManualUse(e.target), true);
     window.__debateCutBound = true;
   }
 }
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window.top || event.data?.source !== 'debatecut' || event.data.type !== 'condense') return;
+  if (window.top === window) return;
+  runMacro('condense').catch((error) => console.error('DebateCut condense failed:', error));
+});
 
 // The manifest injects this script into every Docs frame, including the
 // editor's about:blank frame. Bind in this frame itself so the listener runs
 // before Docs registers its own handlers and avoid duplicate parent/child binds.
 attachListeners();
 
-// Chrome extension commands and editor-frame shortcuts both reach the top
-// Docs frame through the background worker so all macros use the Docs UI DOM.
+// Editor-frame shortcuts reach the top Docs frame through the background
+// worker so toolbar macros use the Docs UI DOM.
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type !== 'runMacro' || window.top !== window) return;
   if (!ACTIONS.some((action) => action.id === message.id)) return;
