@@ -31,9 +31,19 @@ function setFontSize(size) {
   const input = control?.querySelector('input');
   if (!control || !input) return;
 
-  const findOption = () => {
+  const getMenu = () => {
     const ownedId = control.getAttribute('aria-owns');
-    const ownedMenu = ownedId ? document.getElementById(ownedId) : null;
+    return ownedId ? document.getElementById(ownedId) : null;
+  };
+  const menuBeforeOpen = getMenu();
+  if (menuBeforeOpen) {
+    // A previous interrupted macro may have left the menu hidden. Restore it
+    // before Docs opens it again, then hide it after the new selection.
+    menuBeforeOpen.style.removeProperty('display');
+    menuBeforeOpen.style.removeProperty('visibility');
+  }
+  const findOption = () => {
+    const ownedMenu = getMenu();
     const scope = ownedMenu || document;
     return [...scope.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
       .find((item) => item.textContent.replace(/\s+/g, ' ').trim() === String(size));
@@ -49,6 +59,11 @@ function setFontSize(size) {
   }
   if (option) {
     simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
+    const menu = getMenu();
+    if (menu) {
+      menu.style.display = 'none';
+      menu.style.visibility = 'hidden';
+    }
     return;
   }
 
@@ -200,6 +215,7 @@ function handleKeydown(e) {
   const id = combo && keyMap.get(combo);
   if (!id) return;
   e.preventDefault();
+  e.stopPropagation();
   e.stopImmediatePropagation(); // override native Docs shortcuts like Ctrl+C
   // Docs sends keyboard input to a separate editor iframe. Run macros in the
   // top Docs frame, where the toolbar controls live, instead of querying the
