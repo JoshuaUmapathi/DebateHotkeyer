@@ -17,6 +17,18 @@
   "background": {
     "service_worker": "background.js"
   },
+  "commands": {
+    "slot1": { "suggested_key": { "default": "F3", "mac": "F3" }, "description": "DebateCut: Condense & Paste" },
+    "slot2": { "suggested_key": { "default": "F4", "mac": "F4" }, "description": "DebateCut: Pocket" },
+    "slot3": { "suggested_key": { "default": "F5", "mac": "F5" }, "description": "DebateCut: Hat" },
+    "slot4": { "suggested_key": { "default": "F6", "mac": "F6" }, "description": "DebateCut: Block" },
+    "slot5": { "suggested_key": { "default": "F7", "mac": "F7" }, "description": "DebateCut: Tag" },
+    "slot6": { "suggested_key": { "default": "F8", "mac": "F8" }, "description": "DebateCut: Cite" },
+    "slot7": { "suggested_key": { "default": "F9", "mac": "F9" }, "description": "DebateCut: Underline" },
+    "slot8": { "suggested_key": { "default": "F10", "mac": "F10" }, "description": "DebateCut: Emphasis" },
+    "slot9": { "suggested_key": { "default": "F11", "mac": "F11" }, "description": "DebateCut: Highlight" },
+    "slot10": { "suggested_key": { "default": "F12", "mac": "F12" }, "description": "DebateCut: Clear & Shrink" }
+  },
   "action": {
     "default_title": "Open DebateCut Sidebar"
   },
