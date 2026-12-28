@@ -27,12 +27,32 @@ function simulateClick(el) {
 }
 
 function setFontSize(size) {
-  const input = document.querySelector('#fontSizeSelect input');
-  if (!input) return;
+  const control = document.querySelector('#fontSizeSelect');
+  const input = control?.querySelector('input');
+  if (!control || !input) return;
 
-  // Google Docs commits this field from the selected input value and a
-  // keypress event. Do not click, blur, or dispatch input/change events: those
-  // paths can open the chooser or cause Docs to discard the selected value.
+  const findOption = () => {
+    const ownedId = control.getAttribute('aria-owns');
+    const ownedMenu = ownedId ? document.getElementById(ownedId) : null;
+    const scope = ownedMenu || document;
+    return [...scope.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
+      .find((item) => item.textContent.replace(/\s+/g, ' ').trim() === String(size));
+  };
+
+  // Select the requested native menu item directly. The menu is opened and
+  // closed inside one JavaScript task, so Docs applies the size without a
+  // visible chooser being painted over the document.
+  let option = findOption();
+  if (control.getAttribute('aria-expanded') !== 'true') {
+    simulateClick(input);
+    option = findOption() || option;
+  }
+  if (option) {
+    simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
+    return;
+  }
+
+  // Older Docs builds do not expose aria-owns until the combo is focused.
   input.select();
   input.value = String(size);
   const enter = document.createEvent('Event');
