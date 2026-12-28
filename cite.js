@@ -610,6 +610,77 @@ async function extractAuthorPages(name, topic, urls) {
   return evidence.find((item) => item.confidence_score >= 0.85) || blankAuthorResult(name, 5);
 }
 
+// ---------- citation converter ----------
+function parseCitationInput(raw) {
+  const source = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!source) return null;
+
+  const url = source.match(/https?:\/\/[^\s>]+/i)?.[0]?.replace(/[),.;]+$/, '') || '';
+  const quoted = source.match(/["“]([^"”]+)["”]/);
+  const title = quoted?.[1]?.trim().replace(/[,.!?;:]+$/, '') ||
+    source.match(/(?:\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})[.)]?\s+([^.!?]+[.!?])/i)?.[1]?.trim() || '';
+  const date = source.match(/\b(?:19|20)\d{2}\b|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/)?.[0] || '';
+
+  const dateIndex = date ? source.indexOf(date) : -1;
+  const openParen = dateIndex >= 0 ? source.lastIndexOf('(', dateIndex) : -1;
+  let beforeDate = dateIndex >= 0 ? source.slice(0, dateIndex) : (title ? source.slice(0, source.indexOf(title)) : source);
+  if (openParen >= 0 && source.slice(openParen + 1, dateIndex).includes(',')) beforeDate = source.slice(openParen + 1, dateIndex);
+  beforeDate = beforeDate.replace(/["“”()]/g, '').replace(/^\s*[-–—,.:]+|[\s,.;:()-]+$/g, '').trim();
+  const pieces = beforeDate.split(/\s*,\s*/).map((part) => part.trim()).filter(Boolean);
+  let authorPart = pieces.shift() || beforeDate;
+  let quals = pieces.join(', ');
+  const likelyFirstName = pieces[0] && pieces[0].split(/\s+/).length <= 3 && !/\b(professor|researcher|phd|university|college|director|editor|analyst)\b/i.test(pieces[0]);
+  if (authorPart.split(/\s+/).length === 1 && likelyFirstName) {
+    authorPart = `${pieces.shift()} ${authorPart}`;
+    quals = pieces.join(', ');
+  }
+  authorPart = authorPart.split(/\s+at\s+/i)[0].trim();
+  let first = '', last = '', author = authorPart;
+  const names = authorPart.split(/\s+/).filter(Boolean);
+  last = names.pop() || '';
+  first = names.join(' ');
+
+  let publication = '';
+  if (quoted) {
+    const afterTitle = source.slice(source.indexOf(quoted[0]) + quoted[0].length);
+    publication = afterTitle.replace(/^[\s,.;:()\-–—]+/, '').replace(url, '').replace(/[\s,.;:()\-–—]+$/, '').trim();
+  } else if (url) {
+    try { publication = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+  }
+
+  return { first, last, author, date, title, publication, url, quals, tag: '' };
+}
+
+function convertCitation() {
+  const raw = $('converterInput')?.value || '';
+  const parsed = parseCitationInput(raw);
+  const output = $('converterOutput');
+  const status = $('converterStatus');
+  if (!parsed) {
+    output.value = '';
+    $('copyConvertedCitationBtn').disabled = true;
+    status.textContent = 'Paste a citation first.';
+    return;
+  }
+  const converted = formatCite(parsed).text.replace(/\s*\n\s*/g, '\n').trim();
+  output.value = converted;
+  $('copyConvertedCitationBtn').disabled = !converted;
+  status.textContent = parsed.title ? 'Converted using your saved Cite Format.' : 'Converted with limited fields; add a title in the input for a fuller result.';
+}
+
+if ($('convertCitationBtn')) {
+  $('convertCitationBtn').addEventListener('click', convertCitation);
+  $('converterInput').addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') convertCitation();
+  });
+  $('copyConvertedCitationBtn').addEventListener('click', async () => {
+    const value = $('converterOutput').value;
+    if (!value) return;
+    await navigator.clipboard.writeText(value);
+    $('converterStatus').textContent = 'Copied.';
+  });
+}
+
 // ---------- copy ----------
 $('copyCardBtn').addEventListener('click', async () => {
   if (!card) return;

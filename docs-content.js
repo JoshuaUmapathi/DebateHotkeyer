@@ -26,83 +26,23 @@ function simulateClick(el) {
   );
 }
 
-function suppressDocsMenus() {
-  const style = document.createElement('style');
-  style.textContent = [
-    '.goog-menu',
-    '.goog-menuitem',
-    '[role="menu"]',
-    '[role="listbox"]',
-    '[role="option"]',
-    '[role="menuitem"]',
-    '[class*="font-size"]',
-    '[class*="fontSize"]'
-  ].join(',') + ' { visibility: hidden !important; opacity: 0 !important; }';
-  document.documentElement.append(style);
-
-  const originalStyles = new Map();
-  const hide = () => {
-    document.querySelectorAll('.goog-menu, [role="menu"], [role="listbox"], [class*="font-size"], [class*="fontSize"]')
-      .forEach((menu) => {
-        if (!originalStyles.has(menu)) {
-          originalStyles.set(menu, {
-            visibility: menu.style.visibility,
-            opacity: menu.style.opacity
-          });
-        }
-        menu.style.visibility = 'hidden';
-        menu.style.opacity = '0';
-      });
-  };
-  hide();
-  const observer = new MutationObserver(hide);
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-
-  return () => {
-    observer.disconnect();
-    originalStyles.forEach((previous, menu) => {
-      menu.style.visibility = previous.visibility;
-      menu.style.opacity = previous.opacity;
-    });
-    style.remove();
-  };
-}
-
 function setFontSize(size) {
   const input = document.querySelector('#fontSizeSelect input');
   if (!input) return;
 
-  const releaseMenuShield = suppressDocsMenus();
-  try {
-    // Use Docs' real size menu, but keep its popup invisible throughout the
-    // interaction so the native selection still changes the document.
-    simulateClick(input);
-    input.value = String(size);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-
-    const wanted = String(size);
-    const options = [...document.querySelectorAll('.goog-menuitem, [role="option"], [role="menuitem"]')]
-      .filter((item) => item.textContent.replace(/\s+/g, ' ').trim() === wanted);
-    const option = options[options.length - 1];
-    if (option) {
-      simulateClick(option.closest('.goog-menuitem, [role="option"], [role="menuitem"]') || option);
-    } else {
-      input.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-      }));
-      input.dispatchEvent(new KeyboardEvent('keyup', {
-        key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true
-      }));
-    }
-    input.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true
-    }));
-    input.blur();
-  } finally {
-    // Hold the shield through the current paint cycle, then release it once
-    // Docs has had a chance to remove its menu.
-    requestAnimationFrame(() => requestAnimationFrame(releaseMenuShield));
-  }
+  // Docs commits this control from a selected input value plus a keypress
+  // Enter. Unlike clicking/focusing the field, this never opens the chooser.
+  input.select();
+  input.value = String(size);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const enter = document.createEvent('Event');
+  enter.initEvent('keypress', true, true);
+  enter.key = 'Enter';
+  enter.code = 'Enter';
+  enter.keyCode = 13;
+  enter.which = 13;
+  input.dispatchEvent(enter);
+  input.blur();
 }
 
 function colorToHex(color) {
