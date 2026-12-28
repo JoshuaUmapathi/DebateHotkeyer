@@ -2,6 +2,7 @@
 let config = mergeActionConfig({});
 let keyMap = new Map(); // combo -> action id
 let fontSizeMacroActive = false;
+const settleDocs = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 function rebuildKeyMap() {
   keyMap = new Map();
@@ -67,7 +68,6 @@ async function setFontSize(size) {
     hideMenu();
     input.blur();
   };
-  const settleDocs = () => new Promise((resolve) => setTimeout(resolve, 30));
   const openMenu = () => {
     const menu = getMenu();
     if (menu) {
