@@ -240,8 +240,11 @@ function prettyHost(h) {
 $('pullBtn').addEventListener('click', async () => {
   const status = $('status');
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab || !/^https?:/.test(tab.url || '')) throw new Error('Open an article (http/https page) in the active tab.');
+    // The side panel is its own extension surface. lastFocusedWindow finds
+    // the browser tab the user was viewing instead of the panel context.
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const tabUrl = tab?.url || tab?.pendingUrl || '';
+    if (!tab || !/^https?:/i.test(tabUrl)) throw new Error('Open an article (http/https page) in the active tab.');
     const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrapePage });
     pageMeta = result;
 
