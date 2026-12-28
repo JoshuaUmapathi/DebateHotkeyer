@@ -53,9 +53,21 @@ async function setFontSize(size) {
     control.setAttribute('aria-expanded', 'false');
   };
   const closeMenu = () => {
+    if (control.getAttribute('aria-expanded') === 'true') {
+      input.focus();
+      input.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape', code: 'Escape', keyCode: 27, which: 27,
+        bubbles: true, cancelable: true
+      }));
+      input.dispatchEvent(new KeyboardEvent('keyup', {
+        key: 'Escape', code: 'Escape', keyCode: 27, which: 27,
+        bubbles: true, cancelable: true
+      }));
+    }
     hideMenu();
     input.blur();
   };
+  const settleDocs = () => new Promise((resolve) => setTimeout(resolve, 30));
   const openMenu = () => {
     const menu = getMenu();
     if (menu) {
@@ -86,7 +98,7 @@ async function setFontSize(size) {
       closeMenu();
       // Docs finishes applying the selected size from its event queue. Let
       // that handler complete before the caller toggles bold/underline.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await settleDocs();
       closeMenu();
       return;
     }
@@ -106,7 +118,7 @@ async function setFontSize(size) {
       bubbles: true, cancelable: true
     }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settleDocs();
     closeMenu();
   } finally {
     fontSizeMacroActive = false;
@@ -292,7 +304,7 @@ async function runMacro(id) {
       break;
     case 'shrink': // Clear formatting & shrink
       simulateClick(document.querySelector('#clearFormattingButton'));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await settleDocs();
       await setFontSize(opts.size);
       break;
     }
@@ -304,8 +316,10 @@ async function runMacro(id) {
 function handleKeydown(e) {
   if (e.repeat || e.isComposing) return;
   const target = e.target;
-  if (target?.matches?.('input, textarea, select, [contenteditable="true"]') &&
-      !target.closest?.('.docs-texteventtarget-iframe')) return;
+  // The editor itself lives in a separate iframe. Its contenteditable target
+  // must receive hotkeys; only ignore ordinary top-frame form controls.
+  if (window.top === window &&
+      target?.matches?.('input, textarea, select, [contenteditable="true"]')) return;
   const combo = normalizeCombo(comboFromEvent(e));
   const id = combo && keyMap.get(combo);
   if (!id) return;
