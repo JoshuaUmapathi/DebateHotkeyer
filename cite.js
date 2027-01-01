@@ -243,9 +243,15 @@ $('pullBtn').addEventListener('click', async () => {
     // The side panel is its own extension surface. lastFocusedWindow finds
     // the browser tab the user was viewing instead of the panel context.
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const tabUrl = tab?.url || tab?.pendingUrl || '';
-    if (!tab || !/^https?:/i.test(tabUrl)) throw new Error('Open an article (http/https page) in the active tab.');
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrapePage });
+    if (!tab?.id) throw new Error('No active browser tab found.');
+    let execution;
+    try {
+      execution = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrapePage });
+    } catch (error) {
+      throw new Error('Could not read the active page: ' + (error.message || error));
+    }
+    const [{ result }] = execution;
+    if (!result) throw new Error('Could not read the active page. Open an article in the active tab and try again.');
     pageMeta = result;
 
     const authors = [...new Set(result.authors.map(cleanAuthor).filter(Boolean))];

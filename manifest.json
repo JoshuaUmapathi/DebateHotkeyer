@@ -3,7 +3,7 @@
   "name": "DebateCut All-in-One",
   "version": "1.0.0",
   "description": "CardMirror-style hotkeys, Docs Hotkey macros, and an AI Cite & Quals agent for Google Docs.",
-  "permissions": ["sidePanel", "storage", "activeTab", "scripting", "clipboardRead", "clipboardWrite"],
+  "permissions": ["sidePanel", "storage", "activeTab", "tabs", "scripting", "clipboardRead", "clipboardWrite"],
   "host_permissions": [
     "https://docs.google.com/document/*",
     "https://en.wikipedia.org/*",
