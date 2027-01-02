@@ -11,6 +11,15 @@ document.querySelectorAll('.tab').forEach((btn) => {
 // Hotkey configuration (ACTIONS etc. from actions.js)
 let actionCfg = defaultActionConfig();
 const hotkeyList = document.getElementById('hotkeyList');
+let chromeShortcutMap = {};
+
+function loadChromeShortcuts() {
+  if (!chrome.commands?.getAll) return;
+  chrome.commands.getAll((commands) => {
+    chromeShortcutMap = Object.fromEntries(commands.map((command) => [command.name, command.shortcut]).filter(([, shortcut]) => shortcut));
+    if (hotkeyList.children.length) renderHotkeys();
+  });
+}
 
 function el(tag, props = {}, children = []) {
   const n = document.createElement(tag);
@@ -88,13 +97,15 @@ function renderHotkeys() {
 
     // Collapsed header: title + summary, key badge, chevron
     const sub = el('span', { className: 'hk-sub', textContent: summarize(a, cfg) });
-    const badge = el('kbd', { className: 'hk-badge', textContent: cfg.key || 'None' });
+    const chromeCommand = a.custom ? a.id.replace('-', '') : '';
+    const shortcut = () => cfg.key || chromeShortcutMap[chromeCommand] || 'None';
+    const badge = el('kbd', { className: 'hk-badge', textContent: shortcut() });
     badge.dataset.id = a.id;
     const title = el('span', { className: 'hk-title', textContent: a.title });
     const refresh = () => {
       title.textContent = a.custom ? (cfg.title || 'Custom Hotkey') : a.title;
       sub.textContent = summarize(a, cfg);
-      badge.textContent = cfg.key || 'None';
+      badge.textContent = shortcut();
     };
 
     const summary = el('summary', { className: 'hk-head' }, [
@@ -274,6 +285,7 @@ function startRecording(btn, id, onDone) {
 chrome.storage.sync.get({ actions: {} }, (d) => {
   actionCfg = mergeActionConfig(d.actions);
   renderHotkeys();
+  loadChromeShortcuts();
 });
 
 const cfgStatus = document.getElementById('cfgStatus');

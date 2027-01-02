@@ -29,7 +29,17 @@
     "slot7": { "description": "DebateCut: Block" },
     "slot8": { "description": "DebateCut: Tag" },
     "slot9": { "description": "DebateCut: Emphasis" },
-    "slot10": { "description": "DebateCut: Highlight" }
+    "slot10": { "description": "DebateCut: Highlight" },
+    "custom1": { "description": "DebateCut: Custom Hotkey 1" },
+    "custom2": { "description": "DebateCut: Custom Hotkey 2" },
+    "custom3": { "description": "DebateCut: Custom Hotkey 3" },
+    "custom4": { "description": "DebateCut: Custom Hotkey 4" },
+    "custom5": { "description": "DebateCut: Custom Hotkey 5" },
+    "custom6": { "description": "DebateCut: Custom Hotkey 6" },
+    "custom7": { "description": "DebateCut: Custom Hotkey 7" },
+    "custom8": { "description": "DebateCut: Custom Hotkey 8" },
+    "custom9": { "description": "DebateCut: Custom Hotkey 9" },
+    "custom10": { "description": "DebateCut: Custom Hotkey 10" }
   },
   "action": {
     "default_title": "Open DebateCut Sidebar"

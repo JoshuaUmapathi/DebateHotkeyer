@@ -19,6 +19,10 @@ function sendMacroToActiveDoc(id, tabId) {
 }
 
 chrome.commands.onCommand.addListener((command) => {
+  if (/^custom\d+$/.test(command)) {
+    sendMacroToActiveDoc(`custom-${command.slice('custom'.length)}`);
+    return;
+  }
   const index = Number(command.replace(/^slot/, '')) - 1;
   const id = command.startsWith('slot') ? commandActions[index] : null;
   if (id) sendMacroToActiveDoc(id);
