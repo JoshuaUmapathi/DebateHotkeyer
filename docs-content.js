@@ -6,7 +6,7 @@ const settleDocs = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 function rebuildKeyMap() {
   keyMap = new Map();
-  for (const a of ACTIONS) {
+  for (const a of configuredActions(config)) {
     const action = config[a.id];
     if (action?.key) keyMap.set(normalizeCombo(action.key), a.id);
   }
@@ -274,6 +274,13 @@ async function underlineStyle(opts) {
   setDocsToggle('#underlineButton', true);
 }
 
+async function customFormatting(opts) {
+  if (opts.sizeEnabled) await setFontSize(opts.size);
+  if (opts.highlightEnabled) setHighlight(opts.color);
+  if (opts.underline) setDocsToggle('#underlineButton', true);
+  if (opts.bold) setDocsToggle('#boldButton', true);
+}
+
 let macroRunning = false;
 async function runMacro(id) {
   if (macroRunning) return;
@@ -323,6 +330,9 @@ async function runMacro(id) {
       simulateClick(document.querySelector('#clearFormattingButton'));
       await settleDocs();
       await setFontSize(opts.size);
+      break;
+    default:
+      if (id.startsWith(CUSTOM_ACTION_PREFIX)) await customFormatting(opts);
       break;
     }
   } finally {
@@ -375,6 +385,6 @@ attachListeners();
 // worker so toolbar macros use the Docs UI DOM.
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type !== 'runMacro' || window.top !== window) return;
-  if (!ACTIONS.some((action) => action.id === message.id)) return;
+  if (!configuredActions(config).some((action) => action.id === message.id)) return;
   runMacro(message.id).catch((error) => console.error('DebateCut macro failed:', error));
 });

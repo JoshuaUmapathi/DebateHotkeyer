@@ -36,6 +36,32 @@ const ACTIONS = [
   ] }
 ];
 
+const CUSTOM_ACTION_PREFIX = 'custom-';
+const CUSTOM_ACTION_OPTIONS = [
+  { id: 'sizeEnabled', label: 'Change text size', type: 'checkbox', default: true },
+  { id: 'size', label: 'Font size (pt)', type: 'number', default: 11 },
+  { id: 'highlightEnabled', label: 'Change highlight color', type: 'checkbox', default: false },
+  { id: 'color', label: 'Highlight color', type: 'colorgradient', default: '#FFFF00' },
+  { id: 'underline', label: 'Underline', type: 'checkbox', default: false },
+  { id: 'bold', label: 'Bold', type: 'checkbox', default: false }
+];
+
+function customActionDefinition(id, saved = {}) {
+  return {
+    id,
+    title: String(saved.title || 'Custom Hotkey').trim() || 'Custom Hotkey',
+    key: saved.key || '',
+    custom: true,
+    options: CUSTOM_ACTION_OPTIONS
+  };
+}
+
+function configuredActions(config = {}) {
+  return ACTIONS.concat(Object.keys(config)
+    .filter((id) => id.startsWith(CUSTOM_ACTION_PREFIX) && config[id]?.custom)
+    .map((id) => customActionDefinition(id, config[id])));
+}
+
 function defaultActionConfig() {
   const cfg = {};
   for (const a of ACTIONS) {
@@ -54,6 +80,21 @@ function mergeActionConfig(saved) {
       const value = Number(cfg[action.id][option.id]);
       cfg[action.id][option.id] = Number.isFinite(value) && value >= 1 && value <= 400
         ? value : option.default;
+    }
+  }
+  for (const [id, value] of Object.entries(saved || {})) {
+    if (!id.startsWith(CUSTOM_ACTION_PREFIX) || !value || typeof value !== 'object') continue;
+    const custom = customActionDefinition(id, value);
+    cfg[id] = { custom: true, title: custom.title, key: normalizeCombo(value.key) };
+    for (const option of CUSTOM_ACTION_OPTIONS) {
+      if (option.type === 'number') {
+        const number = Number(value[option.id]);
+        cfg[id][option.id] = Number.isFinite(number) && number >= 1 && number <= 400 ? number : option.default;
+      } else if (option.type === 'checkbox') {
+        cfg[id][option.id] = value[option.id] == null ? option.default : !!value[option.id];
+      } else if (option.type === 'colorgradient') {
+        cfg[id][option.id] = typeof value[option.id] === 'string' && value[option.id] ? value[option.id] : option.default;
+      }
     }
   }
   return cfg;

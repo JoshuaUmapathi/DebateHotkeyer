@@ -83,23 +83,33 @@ const openItems = new Set();
 
 function renderHotkeys() {
   hotkeyList.innerHTML = '';
-  for (const a of ACTIONS) {
+  for (const a of configuredActions(actionCfg)) {
     const cfg = actionCfg[a.id];
 
     // Collapsed header: title + summary, key badge, chevron
     const sub = el('span', { className: 'hk-sub', textContent: summarize(a, cfg) });
     const badge = el('kbd', { className: 'hk-badge', textContent: cfg.key || 'None' });
     badge.dataset.id = a.id;
-    const refresh = () => { sub.textContent = summarize(a, cfg); badge.textContent = cfg.key || 'None'; };
+    const title = el('span', { className: 'hk-title', textContent: a.title });
+    const refresh = () => {
+      title.textContent = a.custom ? (cfg.title || 'Custom Hotkey') : a.title;
+      sub.textContent = summarize(a, cfg);
+      badge.textContent = cfg.key || 'None';
+    };
 
     const summary = el('summary', { className: 'hk-head' }, [
-      el('span', { className: 'hk-text' }, [el('span', { className: 'hk-title', textContent: a.title }), sub]),
+      el('span', { className: 'hk-text' }, [title, sub]),
       badge,
       el('span', { className: 'hk-chev', textContent: '›' })
     ]);
 
     // Expanded content: one row per setting, then the hotkey
     const content = el('div', { className: 'hk-content' });
+    if (a.custom) {
+      const name = el('input', { type: 'text', value: cfg.title || 'Custom Hotkey', placeholder: 'Hotkey name', 'aria-label': 'Hotkey name' });
+      name.addEventListener('input', () => { cfg.title = name.value.trim() || 'Custom Hotkey'; refresh(); });
+      content.append(el('div', { className: 'hk-row' }, [el('label', { textContent: 'Name' }), name]));
+    }
     for (const o of a.options) {
       const inputId = `opt-${a.id}-${o.id}`;
       let control;
@@ -200,6 +210,15 @@ function renderHotkeys() {
       el('label', { textContent: 'Hotkey' }),
       el('div', { className: 'hk-key' }, [rec, clear])
     ]));
+    if (a.custom) {
+      const remove = el('button', { className: 'clear custom-remove', textContent: 'Delete custom hotkey' });
+      remove.addEventListener('click', () => {
+        delete actionCfg[a.id];
+        openItems.delete(a.id);
+        renderHotkeys();
+      });
+      content.append(remove);
+    }
 
     const item = el('details', { className: 'hk', open: openItems.has(a.id) }, [summary, content]);
     item.addEventListener('toggle', () => (item.open ? openItems.add(a.id) : openItems.delete(a.id)));
@@ -258,6 +277,26 @@ chrome.storage.sync.get({ actions: {} }, (d) => {
 });
 
 const cfgStatus = document.getElementById('cfgStatus');
+document.getElementById('addHotkey').addEventListener('click', () => {
+  let number = 1;
+  let id = `${CUSTOM_ACTION_PREFIX}${number}`;
+  while (actionCfg[id]) id = `${CUSTOM_ACTION_PREFIX}${++number}`;
+  actionCfg[id] = {
+    custom: true,
+    title: `Custom Hotkey ${number}`,
+    key: '',
+    sizeEnabled: true,
+    size: 11,
+    highlightEnabled: false,
+    color: '#FFFF00',
+    underline: false,
+    bold: false
+  };
+  openItems.add(id);
+  renderHotkeys();
+  cfgStatus.textContent = 'New hotkey added — customize it, then click Save Settings.';
+});
+
 document.getElementById('saveCfg').addEventListener('click', () => {
   if (hotkeyList.querySelector('button.rec.conflict')) {
     cfgStatus.textContent = 'Resolve duplicate shortcuts (red) before saving.';
